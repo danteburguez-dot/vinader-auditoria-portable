@@ -73,6 +73,11 @@
 var CFG_FILE = 'vinader_config.json';
 var CFG = { ghOwner:'', ghRepo:'', ghToken:'', ghBranch:'main', ghFolder:'informes', tecnico:'' };
 var REP = null; // resultado del ultimo analisis
+var ERRORES = []; // registro detallado de errores del proceso
+
+function logErr(src, msg) {
+  ERRORES.push({ src: src, msg: String(msg == null ? '' : msg), t: (new Date()).toLocaleTimeString() });
+}
 
 // ---------------- utilidades basicas ----------------
 
@@ -152,7 +157,9 @@ function each(ns, wql, cb) {
     var wmi = GetObject('winmgmts:{impersonationLevel=impersonate}!\\\\.\\' + ns);
     var e = new Enumerator(wmi.ExecQuery(wql));
     while (!e.atEnd()) { cb(e.item()); e.moveNext(); }
-  } catch (err) { /* clase no soportada en este equipo: se ignora */ }
+  } catch (err) {
+    logErr('WMI [' + ns + '] ' + wql, (err && err.message) ? err.message : String(err));
+  }
 }
 
 // ---------------- configuracion (se guarda en el pendrive) ----------------
@@ -301,6 +308,17 @@ function backFromSettings() {
 // ---------------- analisis del hardware ----------------
 
 function doScan() {
+  ERRORES = [];
+  REP = null;
+  try { doScanCore(); }
+  catch (eScan) {
+    logErr('Analisis general', (eScan && eScan.message) ? eScan.message : String(eScan));
+    REP = { items: [], meta: {}, fecha: new Date(), lastFile: '' };
+    viewResults();
+  }
+}
+
+function doScanCore() {
   var items = [];   // {s:seccion, n:nombre, d:detalle, e:'OK'|'ATENCION'|'CRITICO', no:nota}
   var meta = {};
 
@@ -567,6 +585,16 @@ function viewResults() {
   }
   t += '</div>';
 
+  if (ERRORES.length) {
+    t += '<div class="card">';
+    t += '<h2 style="margin-top:0;"><span class="crit">Errores registrados durante el proceso (' + ERRORES.length + ')</span></h2>';
+    t += '<ul class="resumen">';
+    for (var er = 0; er < ERRORES.length; er++) {
+      t += '<li><b>' + esc(ERRORES[er].t) + '</b> &mdash; ' + esc(ERRORES[er].src) + ': ' + esc(ERRORES[er].msg) + '</li>';
+    }
+    t += '</ul><p class="nota">Este registro completo tambi&eacute;n se incluye al final del informe Word.</p></div>';
+  }
+
   // detalle por seccion
   var secciones = [];
   for (var s = 0; s < items.length; s++) {
@@ -716,6 +744,18 @@ function wordHtml() {
     h += '</table>';
   }
 
+  h += '<h2>Registro de errores del an&aacute;lisis</h2>';
+  if (ERRORES.length) {
+    h += '<p>Se registraron <b>' + ERRORES.length + '</b> error(es) durante el proceso. Detalle t&eacute;cnico completo:</p>';
+    h += '<table><tr><th style="width:5%;">#</th><th style="width:13%;">Hora</th><th style="width:32%;">M&oacute;dulo / proceso</th><th>Descripci&oacute;n del error</th></tr>';
+    for (var z = 0; z < ERRORES.length; z++) {
+      h += '<tr><td>' + (z + 1) + '</td><td>' + esc(ERRORES[z].t) + '</td><td>' + esc(ERRORES[z].src) + '</td><td>' + esc(ERRORES[z].msg) + '</td></tr>';
+    }
+    h += '</table>';
+  } else {
+    h += '<p class="ok">No se registraron errores durante el an&aacute;lisis: todos los componentes se leyeron correctamente.</p>';
+  }
+
   h += '<p class="pie">Informe generado autom&aacute;ticamente por la herramienta portable de auditor&iacute;a de Vinader Computaci&oacute;n. ' +
        'La informaci&oacute;n fue le&iacute;da directamente del hardware mediante WMI el ' + f.toLocaleString() + '.</p>';
   h += '</body></html>';
@@ -746,12 +786,13 @@ function generarWord() {
   try {
     if (!fso().FolderExists(base)) fso().CreateFolder(base);
     if (!fso().FolderExists(dir)) fso().CreateFolder(dir);
-  } catch (e) {}
+  } catch (eCarpeta) { logErr('Crear carpeta de informes', (eCarpeta && eCarpeta.message) ? eCarpeta.message : String(eCarpeta)); }
   var path = dir + '\\' + fname;
   try {
     saveText(path, wordHtml());
     REP.lastFile = path;
   } catch (e2) {
+    logErr('Guardar informe Word', (e2 && e2.message) ? e2.message : String(e2));
     alert('No se pudo guardar el informe: ' + e2.message);
     return;
   }
@@ -760,7 +801,7 @@ function generarWord() {
     try {
       var d = new ActiveXObject('WScript.Shell').SpecialFolders('Desktop');
       saveText(d + '\\' + fname, wordHtml());
-    } catch (e3) {}
+    } catch (e3) { logErr('Copia al Escritorio', (e3 && e3.message) ? e3.message : String(e3)); }
   }
   try { new ActiveXObject('WScript.Shell').Run('"' + path + '"'); } catch (e4) {}
   alert('Informe generado:\n' + path + (el && el.checked ? '\n(Copia guardada tambien en el Escritorio)' : ''));
@@ -824,7 +865,11 @@ function uploadGithub() {
              (CFG.ghBranch ? ',"branch":' + jstr(CFG.ghBranch) : '') + '}';
   var resp;
   try { resp = ghApi('PUT', url, CFG.ghToken, body); }
-  catch (e) { say('Error de conexion: ' + esc(e.message), 'errmsg'); return; }
+  catch (e) {
+    logErr('Subir a GitHub (conexion)', (e && e.message) ? e.message : String(e));
+    say('Error de conexion: ' + esc(e.message), 'errmsg');
+    return;
+  }
 
   if (resp.status === 200 || resp.status === 201) {
     say('<span class="okmsg">Informe subido correctamente a ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').</span>', 'okmsg');
@@ -848,10 +893,12 @@ function uploadGithub() {
         say('GitHub respondi&oacute; ' + resp2.status + ': ' + esc(resp2.responseText), 'errmsg');
         return;
       }
-    } catch (e2) {}
+    } catch (e2) { logErr('Subir a GitHub (obtener sha para reemplazar)', (e2 && e2.message) ? e2.message : String(e2)); }
+    logErr('Subir a GitHub (HTTP 422 conflicto)', String(resp.responseText).substring(0, 300));
     say('GitHub respondi&oacute; 422 (conflicto). ' + esc(String(resp.responseText).substring(0, 200)), 'errmsg');
     return;
   }
+  logErr('Subir a GitHub (HTTP ' + resp.status + ')', String(resp.responseText).substring(0, 300));
   say('GitHub respondi&oacute; ' + resp.status + ': ' + esc(String(resp.responseText).substring(0, 300)), 'errmsg');
 }
 

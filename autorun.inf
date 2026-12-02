@@ -1,0 +1,5 @@
+[autorun]
+label=VINADER AUDITORIA
+open=mshta.exe ".\Vinader Computacion - Portable\Vinader.hta"
+icon=mshta.exe,0
+action=Iniciar auditoria de Vinader Computacion

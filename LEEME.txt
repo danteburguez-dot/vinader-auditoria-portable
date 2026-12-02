@@ -5,7 +5,10 @@
 COMO SE USA
 -----------
 1. Copia la carpeta completa al pendrive (el .hta y este LEEME).
-2. En la PC del cliente: conecta el pendrive y haz doble clic en "Vinader.hta".
+2. En la PC del cliente: conecta el pendrive.
+   - Si la PC tiene instalada la AUTOEJECUCION (ver abajo),
+     el panel se abre SOLO al conectar el USB.
+   - Si no, haz doble clic en "Vinader.hta".
 3. Aparece un panel preguntando si se permite analizar el equipo.
    - "Si, analizar" -> escanea los componentes.
    - "No permitir"  -> no se lee nada y la app se cierra.
@@ -54,6 +57,40 @@ QUE ANALIZA
   BIOS/firmware completo (version, fecha, S/N del equipo)
 - Adaptadores de red fisicos
 - Temperaturas (solo si el equipo lo permite)
+
+AUTOEJECUCION AL CONECTAR EL PENDRIVE
+-------------------------------------
+Windows 7/8/10/11 BLOQUEA la autoejecucion desde USB por diseño
+(ningun pendrive normal puede lanzar apps al conectar). Solucion
+profesional para tus clientes:
+
+- En cada PC donde quieras que sea automatico, ejecuta UNA VEZ
+  (como ADMINISTRADOR) "Instalar-Autoejecucion.bat".
+- Eso instala una tarea programada: al conectar el pendrive,
+  Windows detecta el dispositivo, encuentra la app y la abre
+  sola en el escritorio (unos segundos despues de conectar).
+- A los 30 segundos el analisis arranca solo (cuenta atras
+  integrada, por si no hay nadie o la PC esta desatendida).
+- "Desinstalar-Autoejecucion.bat" (admin) la quita.
+- "autorun.inf" incluido por si la PC tiene Windows XP o una
+  politica que permite autorun; en Windows moderno no hace nada.
+
+IMPORTANTE: si la PC esta COMPLETAMENTE congelada (Windows deja
+de responder a nivel de sistema), NINGUN programa puede
+ejecutarse, ni automatico ni manual. Este sistema cubre el caso
+de PC que funciona pero esta desatendida/lenta: abre solo y
+escanea solo.
+
+REGISTRO DE ERRORES
+-------------------
+Todo error que ocurra durante el proceso queda registrado con:
+- Hora exacta
+- Modulo/proceso donde ocurrio (lectura WMI, guardar informe,
+  subir a GitHub, carpeta, etc.)
+- Descripcion tecnica completa del error
+Se muestra en el panel y SIEMPRE va al final del informe Word,
+en la seccion "Registro de errores del analisis". Si no hubo
+ningun error, el informe lo indica.
 
 REQUISITOS EN LA PC DEL CLIENTE
 -------------------------------
