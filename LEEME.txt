@@ -1,0 +1,78 @@
+=====================================================
+ VINADER COMPUTACION - Auditoria Portable v1.0
+=====================================================
+
+COMO SE USA
+-----------
+1. Copia la carpeta completa al pendrive (el .hta y este LEEME).
+2. En la PC del cliente: conecta el pendrive y haz doble clic en "Vinader.hta".
+3. Aparece un panel preguntando si se permite analizar el equipo.
+   - "Si, analizar" -> escanea los componentes.
+   - "No permitir"  -> no se lee nada y la app se cierra.
+   - CUENTA ATRAS AUTOMATICA: a los 30 segundos el analisis se
+     inicia solo (modo desatendido, por si el equipo esta
+     congelado o no hay quien acepte). Se puede detener con el
+     boton "Detener cuenta automatica".
+4. Muestra un panel con el diagnostico general, un resumen de lo
+   mas importante (rojo = critico, ambar = atencion) y ADEMAS el
+   detalle completo de todos los componentes. Las filas con
+   fondo resaltado y estrella (*) son las que requieren atencion.
+5. Botones disponibles:
+   - "Generar informe Word": crea un .doc en el pendrive, en la
+     carpeta:  Informes\<Modelo del equipo (S/N)>\
+     * Si es el MISMO equipo, se reutiliza la misma carpeta
+       (no se crea otra igual).
+   * El nombre del word es la fecha y hora exacta de la copia:
+       2026-12-02_14-35-07.doc
+   * Cada copia nueva es un word nuevo dentro de esa carpeta,
+     con el historial completo del equipo.
+     (Opcionalmente una copia en el Escritorio del cliente
+     marcando la casilla).
+   - "Subir informe a GitHub": sube el .doc al repositorio
+     configurado (carpeta "informes" por defecto).
+   - "Configuracion": datos de GitHub y nombre del tecnico
+     (se guardan en "vinader_config.json" en el pendrive).
+   - "Volver a analizar": repite el escaneo.
+
+QUE ANALIZA
+-----------
+- Procesador (modelo, nucleos, hilos, velocidad, socket, uso actual)
+- Memoria RAM por modulo: tipo DDRx, form factor (DIMM/SODIMM),
+  capacidad, velocidad, fabricante, numero de parte, S/N, voltaje,
+  banco/ranura; ranuras ocupadas/total y maximo soportado;
+  deteccion de velocidades mixtas
+- Discos fisicos: modelo, S/N, firmware, tamano, interfaz y bus
+  (SATA / NVMe / SAS...), tipo (SSD / HDD / SCM), sector,
+  particiones y estado SMART/salud
+- Unidades logicas (espacio libre, alerta si queda poco)
+- Bateria: quimica (Li-ion, Li-Po...), marca, modelo, S/N,
+  voltaje de diseno, fecha de fabricacion, carga actual,
+  autonomia estimada, capacidad de diseno vs carga plena y
+  DESGASTE estimado
+- Video (GPU, VRAM, driver, resolucion)
+- Placa base: fabricante, modelo, version, S/N y socket del CPU;
+  BIOS/firmware completo (version, fecha, S/N del equipo)
+- Adaptadores de red fisicos
+- Temperaturas (solo si el equipo lo permite)
+
+REQUISITOS EN LA PC DEL CLIENTE
+-------------------------------
+- Windows 7/8/10/11 (mshta viene incluido en Windows).
+- No requiere instalacion, internet solo para subir a GitHub.
+
+SEGURIDAD / TOKEN DE GITHUB
+---------------------------
+- En Configuracion se pega un Personal Access Token (PAT) con
+  permiso de escritura en el repo. Se guarda SIN CIFRAR en
+  vinader_config.json dentro del pendrive: no perder el pendrive
+  y no subir ese archivo a un repo publico.
+- Como crear el token: GitHub -> Settings -> Developer settings ->
+  Personal access tokens -> Generate new token (classic) ->
+  marcar solo "repo" o "contents: read and write".
+
+LIMITACIONES CONOCIDAS
+----------------------
+- El desgaste de bateria y las temperaturas dependen de que el
+  fabricante exponga esos datos; si no, se indica "no disponible".
+- Si el antivirus bloquea mshta, permitir el archivo en la
+  excepcion o consultar a Vinader Computacion.

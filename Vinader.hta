@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Vinader Computacion - Auditoria Portable</title>
+<meta http-equiv="x-ua-compatible" content="IE=edge" />
+<meta charset="utf-8" />
+<HTA:APPLICATION ID="vinader"
+  APPLICATIONNAME="VinaderAuditor"
+  BORDER="thin"
+  BORDERSTYLE="normal"
+  INNERBORDER="no"
+  CAPTION="yes"
+  MAXIMIZEBUTTON="yes"
+  MINIMIZEBUTTON="yes"
+  SHOWINTASKBAR="yes"
+  SINGLEINSTANCE="yes"
+  SYSMENU="yes"
+  SCROLL="yes"
+  VERSION="1.0"
+  WINDOWSTATE="normal" />
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; padding:20px; }
+  h1 { color:#7dd3fc; font-size:26px; margin:0 0 4px 0; }
+  h2 { color:#38bdf8; font-size:18px; margin:24px 0 8px 0; border-bottom:1px solid #1e3a5f; padding-bottom:4px; }
+  h3 { color:#94a3b8; font-size:14px; margin:18px 0 6px 0; text-transform:uppercase; letter-spacing:1px; }
+  .sub { color:#64748b; font-size:13px; margin-bottom:18px; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:18px 22px; margin-bottom:14px; }
+  .btn { display:inline-block; border:0; border-radius:8px; padding:12px 26px; font-size:15px; font-weight:600; cursor:pointer; margin:6px 8px 0 0; color:#fff; }
+  .btn-ok    { background:#16a34a; }
+  .btn-ok:hover { background:#15803d; }
+  .btn-no    { background:#475569; }
+  .btn-no:hover { background:#64748b; }
+  .btn-blue  { background:#0284c7; }
+  .btn-blue:hover { background:#0369a1; }
+  .btn-warn  { background:#b45309; }
+  .btn-warn:hover { background:#92400e; }
+  .btn:disabled { background:#334155; color:#64748b; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:6px; }
+  th { background:#0c4a6e; color:#bae6fd; text-align:left; padding:7px 10px; }
+  td { border-bottom:1px solid #334155; padding:7px 10px; vertical-align:top; }
+  tr:hover td { background:#1e293b; }
+  .ok    { color:#4ade80; font-weight:700; }
+  .warn  { color:#fbbf24; font-weight:700; }
+  .crit  { color:#f87171; font-weight:700; }
+  .estado { white-space:nowrap; }
+  .big { font-size:20px; }
+  .centro { text-align:center; margin-top:60px; }
+  .resumen li { margin:5px 0; }
+  .meta { font-size:13px; color:#94a3b8; }
+  .meta b { color:#e2e8f0; }
+  input[type=text], input[type=password] { background:#0f172a; color:#e2e8f0; border:1px solid #475569; border-radius:6px; padding:8px 10px; font-size:14px; width:340px; }
+  label.field { display:block; margin:10px 0 2px 0; color:#94a3b8; font-size:13px; }
+  .nota { color:#64748b; font-size:12px; margin-top:6px; }
+  .okmsg { color:#4ade80; }
+  .errmsg { color:#f87171; }
+  .spinner { color:#38bdf8; font-size:16px; }
+  .count { font-size:44px; color:#fbbf24; font-weight:700; margin:8px 0 0 0; }
+  .imp td { background:#3b2a12; }
+  .imp td:first-child { border-left:3px solid #fbbf24; }
+  tr.imp:hover td { background:#4a3415; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script language="javascript" type="text/javascript">
+// ============================================================
+//  Vinader Computacion - Auditoria Portable de Componentes
+//  v1.0  |  Ejecutar con doble clic desde el pendrive
+// ============================================================
+
+var CFG_FILE = 'vinader_config.json';
+var CFG = { ghOwner:'', ghRepo:'', ghToken:'', ghBranch:'main', ghFolder:'informes', tecnico:'' };
+var REP = null; // resultado del ultimo analisis
+
+// ---------------- utilidades basicas ----------------
+
+function baseDir() {
+  var u = unescape(document.URL);
+  u = u.replace(/^file:\/\/\//i, '').replace(/\//g, '\\');
+  if (u.charAt(0) !== '\\') u = '\\' + u;
+  return u.substring(0, u.lastIndexOf('\\'));
+}
+
+function fso() { return new ActiveXObject('Scripting.FileSystemObject'); }
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function jstr(v) {
+  v = String(v == null ? '' : v);
+  return '"' + v.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\r/g,'\\r').replace(/\n/g,'\\n') + '"';
+}
+
+function fmtGB(bytes) {
+  var b = parseFloat(bytes);
+  if (isNaN(b) || b <= 0) return '?';
+  if (b >= 1073741824) return (Math.round(b / 1073741824 * 10) / 10) + ' GB';
+  return Math.round(b / 1048576) + ' MB';
+}
+
+function ghz(khz) {
+  var n = parseFloat(khz);
+  if (isNaN(n)) return '?';
+  return Math.round(n / 1000 * 100) / 100;
+}
+
+function wmiDate(d) {
+  // formato WMI: AAAAMMDDhhmmss...
+  d = String(d || '');
+  if (d.length < 14) return d;
+  return d.substr(0,4) + '-' + d.substr(4,2) + '-' + d.substr(6,2) + ' ' + d.substr(8,2) + ':' + d.substr(10,2);
+}
+
+function tr(s) {
+  return String(s == null ? '' : s).replace(/^\s+|\s+$/g, '');
+}
+
+// nomenclaturas estandar SMBIOS / WMI
+var RAM_TYPE = { 20:'DDR', 21:'DDR2', 22:'DDR2 FB-DIMM', 24:'DDR3', 25:'FBD2', 26:'DDR4', 34:'DDR5' };
+function ramTypeName(t) {
+  t = parseInt(t, 10);
+  if (RAM_TYPE[String(t)]) return RAM_TYPE[String(t)];
+  return (t > 0) ? ('Tipo ' + t) : 'tipo no reportado';
+}
+var RAM_FF = { 0:'Desconocido', 8:'DIMM', 12:'SODIMM' };
+var BATT_CHEM = { 1:'Otra', 2:'Desconocida', 3:'Plomo-acido', 4:'Ni-Cd', 5:'Ni-MH', 6:'Li-ion', 7:'Zinc-aire', 8:'Li-Po' };
+var DISK_BUS = { 1:'SCSI', 2:'ATAPI', 3:'SSA', 4:'Fibre Channel', 5:'iSCSI', 6:'SAS', 7:'SATA', 8:'SD', 9:'MMC', 10:'Virtual', 11:'Virtual', 12:'Storage Spaces', 17:'NVMe', 18:'Reservado' };
+
+function objKeys(o) {
+  var r = [];
+  for (var k in o) if (o.hasOwnProperty(k)) r.push(k);
+  return r;
+}
+
+function toJsArr(v) {
+  try { return new VBArray(v).toArray(); } catch (e) {
+    return (v === null || v === undefined) ? [] : [String(v)];
+  }
+}
+
+function pad(n, w) {
+  n = String(n);
+  while (n.length < w) n = '0' + n;
+  return n;
+}
+
+function each(ns, wql, cb) {
+  try {
+    var wmi = GetObject('winmgmts:{impersonationLevel=impersonate}!\\\\.\\' + ns);
+    var e = new Enumerator(wmi.ExecQuery(wql));
+    while (!e.atEnd()) { cb(e.item()); e.moveNext(); }
+  } catch (err) { /* clase no soportada en este equipo: se ignora */ }
+}
+
+// ---------------- configuracion (se guarda en el pendrive) ----------------
+
+function loadCfg() {
+  try {
+    var p = baseDir() + '\\' + CFG_FILE;
+    if (fso().FileExists(p)) {
+      var t = fso().OpenTextFile(p, 1).ReadAll();
+      var re = /"(ghOwner|ghRepo|ghToken|ghBranch|ghFolder|tecnico)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+      var m;
+      while ((m = re.exec(t)) !== null) {
+        CFG[m[1]] = m[2].replace(/\\"/g, '"').replace(/\\\\/g, '\\').replace(/\\r/g, '\r').replace(/\\n/g, '\n');
+      }
+    }
+  } catch (e) {}
+}
+
+function saveCfg() {
+  var keys = ['ghOwner','ghRepo','ghToken','ghBranch','ghFolder','tecnico'];
+  var s = '{';
+  for (var i = 0; i < keys.length; i++) {
+    if (i) s += ',';
+    s += jstr(keys[i]) + ':' + jstr(CFG[keys[i]]);
+  }
+  s += '}';
+  var st = new ActiveXObject('ADODB.Stream');
+  st.Type = 2; st.Charset = 'utf-8'; st.Open();
+  st.WriteText(s);
+  st.SaveToFile(baseDir() + '\\' + CFG_FILE, 2);
+  st.Close();
+}
+
+// ---------------- vistas ----------------
+
+function show(html) { document.getElementById('app').innerHTML = html; }
+
+function viewWelcome() {
+  show(
+    '<div class="centro">' +
+      '<h1>VINADER COMPUTACI&Oacute;N</h1>' +
+      '<div class="sub">Auditor&iacute;a portable de componentes &mdash; v1.0</div>' +
+      '<div class="card" style="max-width:640px;margin:30px auto;text-align:left;">' +
+        '<p class="big" style="margin-top:0;">Esta memoria USB desea <b>analizar los componentes</b> de este equipo (PC, laptop o all-in-one).</p>' +
+        '<p>Se leer&aacute;: procesador, memoria RAM, discos y su estado de salud, bater&iacute;a, placa base, BIOS, tarjetas de video, unidades y sistema operativo.</p>' +
+        '<p class="meta">&bull; No se instala nada en el equipo.<br/>&bull; Solo se lee informaci&oacute;n, no se modifica el sistema.<br/>&bull; El informe se guarda en la propia memoria USB y puede subirse a GitHub.</p>' +
+        '<p style="margin-top:20px;">&iquest;Permitir el an&aacute;lisis?</p>' +
+        '<button class="btn btn-ok" onclick="viewScan();">S&iacute;, analizar este equipo</button>' +
+        '<button class="btn btn-no" onclick="viewCancel();">No permitir</button>' +
+        '<div class="count" id="cuenta">30</div>' +
+        '<div class="meta">El an&aacute;lisis comenzar&aacute; <b>autom&aacute;ticamente</b> en <span id="cuentaTxt">30</span> segundos ' +
+        '(modo desatendido: por si el equipo est&aacute; congelado o sin nadie para aceptar).</div>' +
+        '<button class="btn btn-no" style="margin-top:10px;" onclick="detenerCuenta(true);">Detener cuenta autom&aacute;tica</button>' +
+      '</div>' +
+    '</div>'
+  );
+}
+
+var timerId = null;
+
+function iniciarCuenta() {
+  var n = 30;
+  function pinta() {
+    var el = document.getElementById('cuenta');
+    var elTxt = document.getElementById('cuentaTxt');
+    if (el) el.innerHTML = n;
+    if (elTxt) elTxt.innerHTML = n;
+  }
+  pinta();
+  timerId = setInterval(function() {
+    n--;
+    pinta();
+    if (n <= 0) { detenerCuenta(false); viewScan(); }
+  }, 1000);
+}
+
+function detenerCuenta(aviso) {
+  if (timerId) { clearInterval(timerId); timerId = null; }
+  var el = document.getElementById('cuenta');
+  if (el) el.innerHTML = '&infin;';
+  var elTxt = document.getElementById('cuentaTxt');
+  if (elTxt) elTxt.parentNode.innerHTML = 'cuenta autom&aacute;tica <b>detenida</b>';
+  if (aviso) {
+    var av = document.createElement('div');
+    av.className = 'nota';
+    av.style.color = '#4ade80';
+    av.innerHTML = 'Cuenta autom&aacute;tica detenida. No se har&aacute; nada hasta que pulses un bot&oacute;n.';
+    var d = el ? el.parentNode : document.getElementById('app');
+    if (d) d.appendChild(av);
+  }
+}
+
+function viewCancel() {
+  detenerCuenta(false);
+  show('<div class="centro"><h1>An&aacute;lisis cancelado</h1><p class="sub">No se ley&oacute; ninguna informaci&oacute;n del equipo.</p></div>');
+  setTimeout(function() { window.close(); }, 2500);
+}
+
+function viewScan() {
+  detenerCuenta(false);
+  show('<div class="centro"><h1>Analizando componentes...</h1><p class="spinner">&#9696; Leyendo informaci&oacute;n del hardware, un momento...</p></div>');
+  setTimeout(doScan, 150);
+}
+
+function viewSettings(msg, msgCls) {
+  var t = '';
+  t += '<h1>VINADER COMPUTACI&Oacute;N</h1><div class="sub">Configuraci&oacute;n &mdash; se guarda en la memoria USB (vinader_config.json)</div>';
+  if (msg) t += '<p class="' + (msgCls || 'okmsg') + '">' + msg + '</p>';
+  t += '<div class="card" style="max-width:720px;">';
+  t += '<h2>Informe</h2>';
+  t += '<label class="field">Nombre del t&eacute;cnico (aparece en el informe)</label>';
+  t += '<input type="text" id="f_tecnico" value="' + esc(CFG.tecnico) + '" />';
+  t += '<h2>Subida a GitHub</h2>';
+  t += '<label class="field">Usuario u organizaci&oacute;n de GitHub</label>';
+  t += '<input type="text" id="f_owner" value="' + esc(CFG.ghOwner) + '" />';
+  t += '<label class="field">Repositorio</label>';
+  t += '<input type="text" id="f_repo" value="' + esc(CFG.ghRepo) + '" />';
+  t += '<label class="field">Token de acceso personal (PAT) &mdash; permiso "contents: read &amp; write"</label>';
+  t += '<input type="password" id="f_token" value="' + esc(CFG.ghToken) + '" />';
+  t += '<label class="field">Rama</label>';
+  t += '<input type="text" id="f_branch" value="' + esc(CFG.ghBranch) + '" />';
+  t += '<label class="field">Carpeta destino dentro del repositorio</label>';
+  t += '<input type="text" id="f_folder" value="' + esc(CFG.ghFolder) + '" />';
+  t += '<p class="nota">El token se guarda sin cifrar en la memoria USB. No lo compartas ni subas este archivo a un repositorio p&uacute;blico.</p>';
+  t += '<button class="btn btn-ok" onclick="saveSettings();">Guardar configuraci&oacute;n</button>';
+  t += '<button class="btn btn-no" onclick="backFromSettings();">Volver</button>';
+  t += '</div>';
+  show(t);
+}
+
+function saveSettings() {
+  CFG.tecnico  = document.getElementById('f_tecnico').value;
+  CFG.ghOwner  = document.getElementById('f_owner').value.replace(/^\s+|\s+$/g, '');
+  CFG.ghRepo   = document.getElementById('f_repo').value.replace(/^\s+|\s+$/g, '');
+  CFG.ghToken  = document.getElementById('f_token').value.replace(/^\s+|\s+$/g, '');
+  CFG.ghBranch = document.getElementById('f_branch').value.replace(/^\s+|\s+$/g, '') || 'main';
+  CFG.ghFolder = document.getElementById('f_folder').value.replace(/^\s+|\s+$/g, '') || 'informes';
+  try { saveCfg(); viewSettings('Configuraci&oacute;n guardada en la memoria USB.', 'okmsg'); }
+  catch (e) { viewSettings('No se pudo guardar: ' + esc(e.message), 'errmsg'); }
+}
+
+function backFromSettings() {
+  if (REP) viewResults(); else viewWelcome();
+}
+
+// ---------------- analisis del hardware ----------------
+
+function doScan() {
+  var items = [];   // {s:seccion, n:nombre, d:detalle, e:'OK'|'ATENCION'|'CRITICO', no:nota}
+  var meta = {};
+
+  function push(s, n, d, e, no) { items.push({ s:s, n:n, d:d, e:e, no:(no || '') }); }
+
+  // --- Equipo / Sistema ---
+  each('root\\cimv2', 'SELECT * FROM Win32_ComputerSystem', function(c) {
+    meta.equipo = c.Name;
+    meta.fab = (c.Manufacturer || '') + ' ' + (c.Model || '');
+    meta.usuario = c.UserName || '';
+  });
+  each('root\\cimv2', 'SELECT * FROM Win32_OperatingSystem', function(o) {
+    meta.os = o.Caption;
+    meta.osVer = o.Version;
+    meta.install = wmiDate(o.InstallDate);
+    meta.boot = wmiDate(o.LastBootUpTime);
+  });
+  each('root\\cimv2', 'SELECT * FROM Win32_BIOS', function(b) {
+    meta.snEquipo = b.SerialNumber || '';
+    meta.biosFab = b.Manufacturer || '';
+    meta.biosVer = b.SMBIOSBIOSVersion || '';
+    meta.biosFecha = wmiDate(b.ReleaseDate);
+    if (b.SMBIOSMajorVersion !== null) meta.biosSm = 'SMBIOS ' + b.SMBIOSMajorVersion + '.' + b.SMBIOSMinorVersion;
+  });
+  each('root\\cimv2', 'SELECT * FROM Win32_BaseBoard', function(bb) {
+    meta.mbFab = bb.Manufacturer || '';
+    meta.mbProd = bb.Product || '';
+    meta.mbVer = bb.Version || '';
+    meta.mbSn = bb.SerialNumber || '';
+  });
+
+  // --- Procesador ---
+  each('root\\cimv2', 'SELECT * FROM Win32_Processor', function(c) {
+    meta.socket = c.SocketDesignation || '';
+    var est = 'OK', nota = '';
+    if (c.LoadPercentage !== null && c.LoadPercentage > 90) {
+      est = 'ATENCION'; nota = 'Uso actual muy alto (' + c.LoadPercentage + '%)';
+    }
+    push('Procesador', c.Name || 'CPU',
+         (c.NumberOfCores || '?') + ' n&uacute;cleos / ' + (c.NumberOfLogicalProcessors || '?') + ' hilos &middot; ' + ghz(c.MaxClockSpeed) + ' GHz',
+         est, nota);
+  });
+
+  // --- Placa base / BIOS (datos completos) ---
+  var mbDet = [];
+  if (tr(meta.mbFab)) mbDet.push('Fabricante: ' + esc(meta.mbFab));
+  if (tr(meta.mbProd)) mbDet.push('Modelo: ' + esc(meta.mbProd));
+  if (tr(meta.mbVer)) mbDet.push('Versi&oacute;n: ' + esc(meta.mbVer));
+  if (tr(meta.mbSn)) mbDet.push('S/N: ' + esc(meta.mbSn));
+  if (tr(meta.socket)) mbDet.push('Socket CPU: ' + esc(meta.socket));
+  push('Placa base', ((meta.mbFab || '') + ' ' + (meta.mbProd || '')).replace(/^\s+|\s+$/g, '') || 'Placa base',
+       mbDet.join(' &middot; ') || 'No se pudo leer', 'OK');
+  var biosDet = [];
+  if (tr(meta.biosFab)) biosDet.push('Fabricante: ' + esc(meta.biosFab));
+  if (tr(meta.biosVer)) biosDet.push('Versi&oacute;n: ' + esc(meta.biosVer));
+  if (tr(meta.biosFecha)) biosDet.push('Fecha: ' + esc(meta.biosFecha));
+  if (meta.biosSm) biosDet.push(meta.biosSm);
+  biosDet.push('S/N del equipo: ' + (esc(meta.snEquipo) || '&mdash;'));
+  push('Placa base', 'BIOS / Firmware', biosDet.join(' &middot; '), 'OK');
+
+  // --- Memoria RAM ---
+  var ramCount = 0, ramGB = 0, speeds = {};
+  each('root\\cimv2', 'SELECT * FROM Win32_PhysicalMemory', function(r) {
+    ramCount++;
+    var cap = parseFloat(r.Capacity);
+    if (!isNaN(cap)) ramGB += cap;
+    var tipo = ramTypeName((r.SMBIOSMemoryType > 0) ? r.SMBIOSMemoryType : r.MemoryType);
+    var ff = RAM_FF[String(r.FormFactor)] || ('Form factor ' + r.FormFactor);
+    var sp = (r.Speed === null) ? '?' : String(r.Speed);
+    var cc = (r.ConfiguredClockSpeed === null) ? '?' : String(r.ConfiguredClockSpeed);
+    speeds[sp] = 1;
+    var det = fmtGB(cap) + ' ' + tipo + ' (' + ff + ')';
+    det += ' &middot; Velocidad: ' + sp + ' MHz';
+    if (cc !== '?' && cc !== sp) det += ' (configurada a ' + cc + ' MHz)';
+    det += ' &middot; Fabricante: ' + (tr(r.Manufacturer) || '&mdash;');
+    det += ' &middot; N&ordm; parte: ' + (tr(r.PartNumber) || '&mdash;');
+    var volt = '';
+    if (r.ConfiguredVoltage > 0) volt = ' &middot; Voltaje: ' + r.ConfiguredVoltage + ' mV';
+    push('Memoria RAM',
+         (r.DeviceLocator || ('M&oacute;dulo ' + ramCount)) + (r.BankLabel ? ' [' + r.BankLabel + ']' : ''),
+         det, 'OK', 'S/N: ' + (tr(r.SerialNumber) || '&mdash;') + volt);
+  });
+  each('root\\cimv2', 'SELECT * FROM Win32_PhysicalMemoryArray', function(a) {
+    var det = 'Ocupadas ' + ramCount + ' de ' + (a.MemoryDevices !== null ? a.MemoryDevices : '?') + ' ranuras';
+    var mx = parseFloat(a.MaxCapacityEx || a.MaxCapacity);
+    if (!isNaN(mx) && mx > 0 && mx < 1000000000) det += ' &middot; M&aacute;ximo soportado: ' + fmtGB(mx * 1024);
+    var nota = '';
+    if (ramCount > 0 && a.MemoryDevices !== null && ramCount < a.MemoryDevices) nota = 'Hay espacio para ampliar';
+    else if (a.MemoryDevices !== null && ramCount === a.MemoryDevices) nota = 'Todas las ranuras ocupadas';
+    push('Memoria RAM', 'Ranuras de memoria', det, 'OK', nota);
+  });
+  if (objKeys(speeds).length > 1) {
+    push('Memoria RAM', 'Velocidades mixtas',
+         'M&oacute;dulos con velocidades distintas (' + objKeys(speeds).join(', ') + ' MHz)',
+         'ATENCION', 'El sistema puede trabajar a la velocidad del m&oacute;dulo m&aacute;s lento');
+  }
+  meta.ramTotal = fmtGB(ramGB);
+
+  // --- Discos fisicos ---
+  var fisicos = [];
+  each('root\\microsoft\\windows\\storage', 'SELECT * FROM MSFT_PhysicalDisk', function(p) { fisicos.push(p); });
+  function fisicoDe(idx) {
+    for (var i = 0; i < fisicos.length; i++) if (parseInt(fisicos[i].DeviceId, 10) === idx) return fisicos[i];
+    return null;
+  }
+  each('root\\cimv2', 'SELECT * FROM Win32_DiskDrive', function(d) {
+    var est = (String(d.Status) === 'OK') ? 'OK' : 'CRITICO';
+    var p = fisicoDe(parseInt(d.Index, 10));
+    var det = fmtGB(d.Size);
+    det += ' &middot; Interfaz: ' + (d.InterfaceType || '&mdash;');
+    if (tr(d.FirmwareRevision) !== '') det += ' &middot; Firmware: ' + esc(tr(d.FirmwareRevision));
+    if (d.BytesPerSector > 0) det += ' &middot; Sector: ' + d.BytesPerSector + ' B';
+    if (p) {
+      var mt = parseInt(p.MediaType, 10);
+      var tipo = (mt === 4) ? 'SSD' : (mt === 3 ? 'HDD (magnetico)' : (mt === 5 ? 'SCM' : 'no reportado'));
+      var bt = DISK_BUS[String(p.BusType)] || ('Bus ' + p.BusType);
+      det += ' &middot; Tipo: ' + tipo + ' &middot; Bus: ' + bt;
+      var hs = parseInt(p.HealthStatus, 10);
+      if (hs === 1) est = 'ATENCION';
+      else if (hs >= 2) est = 'CRITICO';
+      var ops = toJsArr(p.OperationalStatus).join(', ');
+      if (ops && ops !== '0') det += ' &middot; Estado oper.: ' + ops;
+    }
+    if (d.Partitions > 0) det += ' &middot; Particiones: ' + d.Partitions;
+    var nota = 'S/N: ' + (tr(d.SerialNumber) || '&mdash;') + ' &middot; Estado SMART: ' + d.Status;
+    if (p) nota += ' &middot; Salud: ' + (parseInt(p.HealthStatus,10) === 0 ? 'correcta' : (parseInt(p.HealthStatus,10) === 1 ? 'advertencia' : 'degradada'));
+    push('Disco', d.Model || 'Disco', det, est, nota);
+  });
+
+  // --- Unidades logicas (espacio libre) ---
+  each('root\\cimv2', 'SELECT * FROM Win32_LogicalDisk WHERE DriveType = 3', function(l) {
+    var pct = (l.Size > 0) ? Math.round(l.FreeSpace * 100 / l.Size) : 0;
+    var est = (pct < 5) ? 'CRITICO' : (pct < 10 ? 'ATENCION' : 'OK');
+    push('Unidad', l.DeviceID,
+         'Total ' + fmtGB(l.Size) + ' &middot; Libre ' + fmtGB(l.FreeSpace) + ' (' + pct + '%)',
+         est, (est === 'OK') ? '' : 'Poco espacio libre: puede afectar el rendimiento y las actualizaciones');
+  });
+
+  // --- Video ---
+  each('root\\cimv2', 'SELECT * FROM Win32_VideoController', function(g) {
+    push('Video', g.Name || 'Adaptador de video',
+         'VRAM aprox ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?') + ' &middot; Driver ' + (g.DriverVersion || '&mdash;') + ' &middot; Resoluci&oacute;n ' + (g.CurrentHorizontalResolution || '?') + 'x' + (g.CurrentVerticalResolution || '?'),
+         'OK');
+  });
+
+  // --- Bateria ---
+  var tieneBateria = false;
+  each('root\\cimv2', 'SELECT * FROM Win32_Battery', function(b) {
+    tieneBateria = true;
+    var est = 'OK', nota = '';
+    if (b.EstimatedChargeRemaining !== null && b.EstimatedChargeRemaining < 25) {
+      est = (b.EstimatedChargeRemaining < 10) ? 'CRITICO' : 'ATENCION';
+      nota = 'Carga actual ' + b.EstimatedChargeRemaining + '%';
+    }
+    var st = { 1: 'En uso (bater&iacute;a)', 2: 'Conectada a la corriente' }[String(b.BatteryStatus)] || ('C&oacute;digo ' + b.BatteryStatus);
+    var det = st;
+    if (b.EstimatedChargeRemaining !== null) det += ' &middot; Carga ' + b.EstimatedChargeRemaining + '%';
+    if (b.Chemistry != null && b.Chemistry > 0) det += ' &middot; Qu&iacute;mica: ' + (BATT_CHEM[String(b.Chemistry)] || ('C&oacute;digo ' + b.Chemistry));
+    if (b.DesignVoltage > 0) det += ' &middot; Voltaje dise&ntilde;o: ' + (b.DesignVoltage / 1000) + ' V';
+    if (b.EstimatedRunTime != null && b.EstimatedRunTime > 0 && b.EstimatedRunTime < 71582788) det += ' &middot; Autonom&iacute;a estimada: ' + Math.floor(b.EstimatedRunTime / 60) + ' h ' + (b.EstimatedRunTime % 60) + ' min';
+    push('Bateria', tr(b.Name) || 'Bater&iacute;a', det, est, nota);
+  });
+  var design = 0, full = 0;
+  each('root\\wmi', 'SELECT * FROM BatteryStaticData', function(s) {
+    if (!design) {
+      design = s.DesignCapacity;
+      var det2 = [];
+      if (tr(s.DeviceName)) det2.push('Modelo: ' + esc(tr(s.DeviceName)));
+      if (tr(s.ManufactureName)) det2.push('Fabricante: ' + esc(tr(s.ManufactureName)));
+      if (tr(s.SerialNumber)) det2.push('S/N: ' + esc(tr(s.SerialNumber)));
+      if (s.DeviceChemistry != null) det2.push('Qu&iacute;mica: ' + (BATT_CHEM[String(s.DeviceChemistry)] || ('C&oacute;digo ' + s.DeviceChemistry)));
+      if (s.DesignVoltage > 0) det2.push('Voltaje dise&ntilde;o: ' + (s.DesignVoltage / 1000) + ' V');
+      if (s.ManufactureDate) det2.push('Fabricada: ' + esc(wmiDate(s.ManufactureDate)));
+      push('Bateria', 'Identificaci&oacute;n de la bater&iacute;a', det2.join(' &middot; '), 'OK');
+    }
+  });
+  each('root\\wmi', 'SELECT * FROM BatteryFullChargedCapacity', function(s) { if (!full) full = s.FullChargedCapacity; });
+  if (tieneBateria && design > 0 && full > 0) {
+    var wear = Math.round((1 - full / design) * 100);
+    var est2 = (wear > 40) ? 'CRITICO' : (wear > 20 ? 'ATENCION' : 'OK');
+    push('Bateria', 'Salud de la bater&iacute;a',
+         'Capacidad de dise&ntilde;o ' + design + ' mWh &middot; Carga plena actual ' + full + ' mWh',
+         est2, 'Desgaste estimado: ' + wear + '%' + (est2 !== 'OK' ? ' &mdash; conviene evaluar reemplazo' : ''));
+  } else if (tieneBateria) {
+    push('Bateria', 'Salud de la bater&iacute;a', 'Este equipo no reporta capacidad de dise&ntilde;o/carga plena', 'OK', 'No se pudo estimar el desgaste');
+  }
+
+  // --- Red ---
+  each('root\\cimv2', 'SELECT * FROM Win32_NetworkAdapter WHERE PhysicalAdapter = TRUE', function(n) {
+    if (n.MACAddress === null) return;
+    push('Red', n.Name || 'Adaptador', 'MAC: ' + n.MACAddress, 'OK');
+  });
+
+  // --- Temperaturas (si el equipo lo permite) ---
+  each('root\\wmi', 'SELECT * FROM MSAcpi_ThermalZoneTemperature', function(tz) {
+    var c = Math.round((tz.CurrentTemperature / 10 - 273.15) * 10) / 10;
+    var est = (c > 85) ? 'ATENCION' : 'OK';
+    push('Temperatura', tz.InstanceName || 'Zona t&eacute;rmica', c + ' &deg;C', est, (est === 'OK') ? '' : 'Temperatura elevada');
+  });
+
+  REP = { items: items, meta: meta, fecha: new Date(), lastFile: '' };
+  viewResults();
+}
+
+function worstStatus(items) {
+  var w = 'OK';
+  for (var i = 0; i < items.length; i++) {
+    if (items[i].e === 'CRITICO') return 'CRITICO';
+    if (items[i].e === 'ATENCION') w = 'ATENCION';
+  }
+  return w;
+}
+
+function estadoHtml(e) {
+  if (e === 'CRITICO') return '<span class="crit">&#9679; CR&Iacute;TICO</span>';
+  if (e === 'ATENCION') return '<span class="warn">&#9679; ATENCI&Oacute;N</span>';
+  return '<span class="ok">&#9679; OK</span>';
+}
+
+function uptimeTxt() {
+  if (!REP.meta.boot) return '&mdash;';
+  var b = REP.meta.boot.replace(/[-:]/g, '').replace(' ', '');
+  if (b.length < 12) return '&mdash;';
+  var bd = new Date(
+    parseInt(b.substr(0,4),10), parseInt(b.substr(4,2),10)-1, parseInt(b.substr(6,2),10),
+    parseInt(b.substr(8,10).substr(0,2),10), parseInt(b.substr(10,2),10));
+  var mins = Math.max(0, Math.round((new Date() - bd) / 60000));
+  return Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min';
+}
+
+function viewResults() {
+  var items = REP.items, meta = REP.meta;
+  var worst = worstStatus(items);
+  var destacados = [];
+  for (var i = 0; i < items.length; i++) if (items[i].e !== 'OK') destacados.push(items[i]);
+
+  var t = '';
+  t += '<h1>VINADER COMPUTACI&Oacute;N &mdash; Resultado del an&aacute;lisis</h1>';
+  t += '<div class="sub">Auditor&iacute;a portable v1.0</div>';
+
+  t += '<div class="card meta">';
+  t += '<b>Equipo:</b> ' + esc(meta.equipo) + ' &nbsp;|&nbsp; <b>Modelo:</b> ' + esc(meta.fab) +
+       ' &nbsp;|&nbsp; <b>Usuario:</b> ' + esc(meta.usuario) + '<br/>';
+  t += '<b>Sistema:</b> ' + esc(meta.os) + ' (' + esc(meta.osVer) + ') &nbsp;|&nbsp; <b>RAM total:</b> ' + meta.ramTotal +
+       ' &nbsp;|&nbsp; <b>SO instalado:</b> ' + esc(meta.install) + ' &nbsp;|&nbsp; <b>Encendido desde:</b> ' + esc(meta.boot) + ' (' + uptimeTxt() + ')<br/>';
+  t += '<b>Fecha del an&aacute;lisis:</b> ' + REP.fecha.toLocaleString();
+  t += '</div>';
+
+  t += '<div class="card">';
+  t += '<h2 style="margin-top:0;">Diagn&oacute;stico general: ';
+  if (worst === 'CRITICO') t += '<span class="crit">REQUIERE ATENCI&Oacute;N URGENTE</span>';
+  else if (worst === 'ATENCION') t += '<span class="warn">REQUIERE REVISI&Oacute;N</span>';
+  else t += '<span class="ok">TODO EN ORDEN</span>';
+  t += '</h2>';
+
+  if (destacados.length) {
+    t += '<b>Lo m&aacute;s importante:</b><ul class="resumen">';
+    for (var d = 0; d < destacados.length; d++) {
+      t += '<li>' + estadoHtml(destacados[d].e) + ' <b>' + esc(destacados[d].n) + '</b> (' + esc(destacados[d].s) + '): ' + destacados[d].d + '. <i>' + destacados[d].no + '</i></li>';
+    }
+    t += '</ul>';
+  } else {
+    t += '<p class="ok">No se detectaron problemas relevantes en los componentes analizados.</p>';
+  }
+  t += '</div>';
+
+  // detalle por seccion
+  var secciones = [];
+  for (var s = 0; s < items.length; s++) {
+    if (secciones.length === 0 || secciones[secciones.length-1] !== items[s].s) secciones.push(items[s].s);
+  }
+  t += '<div class="card">';
+  for (var x = 0; x < secciones.length; x++) {
+    var sec = secciones[x];
+    t += '<h3>' + esc(sec) + '</h3><table><tr><th style="width:24%;">Componente</th><th>Detalle</th><th style="width:13%;">Estado</th><th style="width:22%;">Observaciones</th></tr>';
+    for (var y = 0; y < items.length; y++) {
+      if (items[y].s !== sec) continue;
+      var imp = (items[y].e !== 'OK');
+      t += '<tr' + (imp ? ' class="imp"' : '') + '><td><b>' + (imp ? '&#9733; ' : '') + esc(items[y].n) + '</b></td>' +
+           '<td>' + items[y].d + '</td>' +
+           '<td class="estado">' + estadoHtml(items[y].e) + '</td>' +
+           '<td><i>' + items[y].no + '</i></td></tr>';
+    }
+    t += '</table>';
+  }
+  t += '</div>';
+
+  t += '<div class="card">';
+  t += '<label class="field" style="margin-top:0;">Informe a nombre del t&eacute;cnico:</label>';
+  t += '<input type="text" id="tecnicoInline" value="' + esc(CFG.tecnico) + '" /> &nbsp; ';
+  t += '<input type="checkbox" id="alsoDesktop" /> <span class="meta">Guardar copia en el Escritorio de este equipo</span>';
+  t += '<div style="margin-top:14px;">';
+  t += '<button class="btn btn-ok" onclick="generarWord();">Generar informe Word</button>';
+  t += '<button class="btn btn-blue" onclick="uploadGithub();">Subir informe a GitHub</button>';
+  t += '<button class="btn btn-warn" onclick="viewSettings();">Configuraci&oacute;n</button>';
+  t += '<button class="btn btn-no" onclick="viewScan();">Volver a analizar</button>';
+  t += '</div>';
+  t += '<div id="ghResult" class="nota"></div>';
+  t += '</div>';
+
+  show(t);
+}
+
+// ---------------- generacion del informe Word ----------------
+
+function saveText(path, text) {
+  var st = new ActiveXObject('ADODB.Stream');
+  st.Type = 2; st.Charset = 'utf-8'; st.Open();
+  st.WriteText(text);
+  st.SaveToFile(path, 2);
+  st.Close();
+}
+
+function estadoWord(e) {
+  if (e === 'CRITICO') return '<span class="crit">CRITICO</span>';
+  if (e === 'ATENCION') return '<span class="warn">ATENCION</span>';
+  return '<span class="ok">OK</span>';
+}
+
+function wordText(e) {
+  if (e === 'CRITICO') return 'CRITICO';
+  if (e === 'ATENCION') return 'ATENCION';
+  return 'OK';
+}
+
+function wordHtml() {
+  var items = REP.items, meta = REP.meta;
+  var worst = worstStatus(items);
+  var f = REP.fecha;
+  var veredicto = (worst === 'CRITICO') ? 'REQUIERE ATENCION URGENTE' :
+                  (worst === 'ATENCION') ? 'REQUIERE REVISION' : 'TODO EN ORDEN';
+  var tecnico = '';
+  var el = document.getElementById('tecnicoInline');
+  if (el) { tecnico = el.value; CFG.tecnico = tecnico; try { saveCfg(); } catch (e2) {} }
+
+  var h = '';
+  h += '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">';
+  h += '<head><meta charset="utf-8"><title>Informe de componentes</title>';
+  h += '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->';
+  h += '<style>';
+  h += '@page { size: 21cm 29.7cm; margin: 2cm; }';
+  h += 'body { font-family: Calibri, Arial; font-size: 11pt; color: #1a1a1a; }';
+  h += 'h1 { color: #0B3C5D; font-size: 20pt; margin: 0; }';
+  h += '.empresa { color: #0B3C5D; font-size: 22pt; font-weight: bold; letter-spacing: 2px; }';
+  h += '.empresa-sub { color: #666666; font-size: 10pt; }';
+  h += 'h2 { color: #0B3C5D; font-size: 14pt; border-bottom: 2px solid #0B3C5D; padding-bottom: 3px; margin-top: 22px; }';
+  h += 'h3 { color: #0B3C5D; font-size: 11pt; text-transform: uppercase; margin: 16px 0 4px 0; }';
+  h += 'table { border-collapse: collapse; width: 100%; font-size: 10pt; }';
+  h += 'th { background: #0B3C5D; color: #ffffff; border: 1px solid #7f9db9; padding: 4px 8px; text-align: left; }';
+  h += 'td { border: 1px solid #7f9db9; padding: 4px 8px; vertical-align: top; }';
+  h += '.ok { color: #1e7d32; font-weight: bold; }';
+  h += '.warn { color: #B26B00; font-weight: bold; }';
+  h += '.crit { color: #C00000; font-weight: bold; }';
+  h += '.hl { background: #FFF3CD; }';
+  h += '.veredicto-ok { color: #1e7d32; } .veredicto-warn { color: #B26B00; } .veredicto-crit { color: #C00000; }';
+  h += '.meta-tbl td { border: 0; padding: 2px 10px 2px 0; font-size: 10pt; }';
+  h += 'li { margin: 3px 0; }';
+  h += '.pie { color: #666666; font-size: 9pt; border-top: 1px solid #999999; margin-top: 26px; padding-top: 6px; }';
+  h += '</style></head><body>';
+
+  // encabezado
+  h += '<p class="empresa">VINADER COMPUTACI&Oacute;N</p>';
+  h += '<p class="empresa-sub">Servicio t&eacute;cnico &mdash; Informe de auditor&iacute;a de componentes</p>';
+  h += '<h1>Informe de estado del equipo</h1>';
+  h += '<p><b>Veredicto general: <span class="' + (worst==='CRITICO'?'veredicto-crit':(worst==='ATENCION'?'veredicto-warn':'veredicto-ok')) + '">' + veredicto + '</span></b></p>';
+
+  // datos generales
+  h += '<table class="meta-tbl">';
+  h += '<tr><td><b>Equipo:</b></td><td>' + esc(meta.equipo) + '</td><td><b>Fecha del an&aacute;lisis:</b></td><td>' + f.toLocaleString() + '</td></tr>';
+  h += '<tr><td><b>Fabricante / Modelo:</b></td><td>' + esc(meta.fab) + '</td><td><b>Sistema operativo:</b></td><td>' + esc(meta.os) + ' (' + esc(meta.osVer) + ')</td></tr>';
+  h += '<tr><td><b>Usuario:</b></td><td>' + esc(meta.usuario) + '</td><td><b>SO instalado el:</b></td><td>' + esc(meta.install) + '</td></tr>';
+  h += '<tr><td><b>Memoria RAM total:</b></td><td>' + meta.ramTotal + '</td><td><b>Encendido desde:</b></td><td>' + esc(meta.boot) + ' (' + uptimeTxt() + ')</td></tr>';
+  h += '<tr><td><b>T&eacute;cnico:</b></td><td>' + esc(tecnico || 'No indicado') + '</td><td><b>S/N del equipo:</b></td><td>' + esc(meta.snEquipo || '&mdash;') + '</td></tr>';
+  h += '</table>';
+
+  // destacados
+  var destacados = [];
+  for (var i = 0; i < items.length; i++) if (items[i].e !== 'OK') destacados.push(items[i]);
+
+  h += '<h2>Lo m&aacute;s importante (resumen destacado)</h2>';
+  if (destacados.length) {
+    h += '<ul>';
+    for (var d = 0; d < destacados.length; d++) {
+      h += '<li class="' + (destacados[d].e==='CRITICO'?'crit':'warn') + '">' +
+           '<b>' + esc(destacados[d].n) + '</b> (' + esc(destacados[d].s) + '): ' + destacados[d].d +
+           '. <i>' + destacados[d].no + '</i></li>';
+    }
+    h += '</ul>';
+  } else {
+    h += '<p class="ok">No se detectaron problemas relevantes en los componentes analizados.</p>';
+  }
+
+  // detalle por seccion
+  h += '<h2>Detalle completo de componentes</h2>';
+  h += '<p style="font-size:9pt; color:#666666;">Se muestra <b>toda</b> la informaci&oacute;n le&iacute;da. Las filas con fondo amarillo y &#9733; son los puntos que requieren atenci&oacute;n.</p>';
+  var secciones = [];
+  for (var s = 0; s < items.length; s++) {
+    if (secciones.length === 0 || secciones[secciones.length-1] !== items[s].s) secciones.push(items[s].s);
+  }
+  for (var x = 0; x < secciones.length; x++) {
+    var sec = secciones[x];
+    h += '<h3>' + esc(sec) + '</h3>';
+    h += '<table><tr><th style="width:24%;">Componente</th><th style="width:30%;">Detalle</th><th style="width:11%;">Estado</th><th style="width:35%;">Observaciones</th></tr>';
+    for (var y = 0; y < items.length; y++) {
+      if (items[y].s !== sec) continue;
+      var imp = (items[y].e !== 'OK');
+      var cls = imp ? ' class="hl"' : '';
+      h += '<tr' + cls + '><td><b>' + (imp ? '&#9733; ' : '') + esc(items[y].n) + '</b></td>' +
+           '<td>' + items[y].d + '</td>' +
+           '<td>' + estadoWord(items[y].e) + '</td>' +
+           '<td><i>' + items[y].no + '</i></td></tr>';
+    }
+    h += '</table>';
+  }
+
+  h += '<p class="pie">Informe generado autom&aacute;ticamente por la herramienta portable de auditor&iacute;a de Vinader Computaci&oacute;n. ' +
+       'La informaci&oacute;n fue le&iacute;da directamente del hardware mediante WMI el ' + f.toLocaleString() + '.</p>';
+  h += '</body></html>';
+  return h;
+}
+
+function sanitizeName(s) {
+  s = String(s).replace(/[\\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  if (s.length > 60) s = s.substring(0, 60);
+  s = s.replace(/^\.+/, '_').replace(/\.+$/, '_');
+  return s || 'Equipo';
+}
+
+function generarWord() {
+  if (!REP) { alert('Primero realiza el analisis.'); return; }
+  var f = REP.fecha;
+  // nombre del word: fecha y hora exacta de la copia
+  var fname = pad(f.getFullYear(),4) + '-' + pad(f.getMonth()+1,2) + '-' + pad(f.getDate(),2) +
+              '_' + pad(f.getHours(),2) + '-' + pad(f.getMinutes(),2) + '-' + pad(f.getSeconds(),2) + '.doc';
+  // carpeta por equipo: Modelo (S/N). Si ya existe (mismo equipo) se reutiliza.
+  var modelo = String(REP.meta.fab || '').replace(/^\s+|\s+$/g, '');
+  if (!modelo || modelo === ' ') modelo = String(REP.meta.equipo || 'Equipo');
+  var carpeta = sanitizeName(modelo);
+  var sn = String(REP.meta.snEquipo || '').replace(/^\s+|\s+$/g, '');
+  if (sn) carpeta += ' (' + sanitizeName(sn) + ')';
+  var base = baseDir() + '\\Informes';
+  var dir = base + '\\' + carpeta;
+  try {
+    if (!fso().FolderExists(base)) fso().CreateFolder(base);
+    if (!fso().FolderExists(dir)) fso().CreateFolder(dir);
+  } catch (e) {}
+  var path = dir + '\\' + fname;
+  try {
+    saveText(path, wordHtml());
+    REP.lastFile = path;
+  } catch (e2) {
+    alert('No se pudo guardar el informe: ' + e2.message);
+    return;
+  }
+  var el = document.getElementById('alsoDesktop');
+  if (el && el.checked) {
+    try {
+      var d = new ActiveXObject('WScript.Shell').SpecialFolders('Desktop');
+      saveText(d + '\\' + fname, wordHtml());
+    } catch (e3) {}
+  }
+  try { new ActiveXObject('WScript.Shell').Run('"' + path + '"'); } catch (e4) {}
+  alert('Informe generado:\n' + path + (el && el.checked ? '\n(Copia guardada tambien en el Escritorio)' : ''));
+}
+
+// ---------------- subida a GitHub ----------------
+
+var B64C = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function b64utf8(s) {
+  var bytes = [], i, c;
+  for (i = 0; i < s.length; i++) {
+    c = s.charCodeAt(i);
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length) {
+      var c2 = s.charCodeAt(i + 1);
+      if (c2 >= 0xDC00 && c2 <= 0xDFFF) { c = 0x10000 + ((c - 0xD800) << 10) + (c2 - 0xDC00); i++; }
+    }
+    if (c < 0x80) bytes.push(c);
+    else if (c < 0x800) bytes.push(0xC0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) bytes.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else bytes.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  var out = '', n = bytes.length;
+  for (i = 0; i < n; i += 3) {
+    var b1 = bytes[i], b2 = (i+1 < n) ? bytes[i+1] : -1, b3 = (i+2 < n) ? bytes[i+2] : -1;
+    out += B64C.charAt(b1 >> 2) +
+           B64C.charAt(((b1 & 3) << 4) | ((b2 < 0 ? 0 : b2) >> 4)) +
+           (b2 < 0 ? '=' : B64C.charAt(((b2 & 15) << 2) | ((b3 < 0 ? 0 : b3) >> 6))) +
+           (b3 < 0 ? '=' : B64C.charAt(b3 & 63));
+  }
+  return out;
+}
+
+function ghApi(method, url, token, body) {
+  var http = new ActiveXObject('MSXML2.ServerXMLHTTP.6.0');
+  http.open(method, url, false);
+  http.setRequestHeader('User-Agent', 'VinaderComputacion-Portable');
+  http.setRequestHeader('Accept', 'application/vnd.github+json');
+  if (token) http.setRequestHeader('Authorization', 'token ' + token);
+  if (body) http.setRequestHeader('Content-Type', 'application/json');
+  http.send(body || '');
+  return http;
+}
+
+function uploadGithub() {
+  var out = document.getElementById('ghResult');
+  function say(msg, cls) { if (out) out.innerHTML = '<span class="' + cls + '">' + msg + '</span>'; }
+  if (!REP || !REP.lastFile) { alert('Primero genera el informe Word.'); return; }
+  if (!CFG.ghOwner || !CFG.ghRepo || !CFG.ghToken) {
+    viewSettings('Para subir informes a GitHub completa usuario, repositorio y token en la configuraci&oacute;n.', 'warn');
+    return;
+  }
+  say('Subiendo informe a GitHub...', 'spinner');
+  var fname = fso().GetFileName(REP.lastFile);
+  var folder = String(CFG.ghFolder || 'informes').replace(/^\/+|\/+$/g, '');
+  var path = (folder ? folder + '/' : '') + fname;
+  var url = 'https://api.github.com/repos/' + CFG.ghOwner + '/' + CFG.ghRepo + '/contents/' +
+            encodeURIComponent(path).replace(/%2F/g, '/');
+  var body = '{"message":' + jstr('Informe automatico: ' + fname) +
+             ',"content":"' + b64utf8(wordHtml()) + '"' +
+             (CFG.ghBranch ? ',"branch":' + jstr(CFG.ghBranch) : '') + '}';
+  var resp;
+  try { resp = ghApi('PUT', url, CFG.ghToken, body); }
+  catch (e) { say('Error de conexion: ' + esc(e.message), 'errmsg'); return; }
+
+  if (resp.status === 200 || resp.status === 201) {
+    say('<span class="okmsg">Informe subido correctamente a ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').</span>', 'okmsg');
+    return;
+  }
+  if (resp.status === 422) {
+    // ya existe: obtener sha y reemplazar
+    try {
+      var get = ghApi('GET', url, CFG.ghToken, '');
+      var sha = (String(get.responseText).match(/"sha"\s*:\s*"([0-9a-f]+)"/) || [])[1];
+      if (sha) {
+        body = '{"message":' + jstr('Actualiza informe: ' + fname) +
+               ',"content":"' + b64utf8(wordHtml()) + '"' +
+               ',"sha":"' + sha + '"' +
+               (CFG.ghBranch ? ',"branch":' + jstr(CFG.ghBranch) : '') + '}';
+        var resp2 = ghApi('PUT', url, CFG.ghToken, body);
+        if (resp2.status === 200 || resp2.status === 201) {
+          say('<span class="okmsg">Informe actualizado correctamente en ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').</span>', 'okmsg');
+          return;
+        }
+        say('GitHub respondi&oacute; ' + resp2.status + ': ' + esc(resp2.responseText), 'errmsg');
+        return;
+      }
+    } catch (e2) {}
+    say('GitHub respondi&oacute; 422 (conflicto). ' + esc(String(resp.responseText).substring(0, 200)), 'errmsg');
+    return;
+  }
+  say('GitHub respondi&oacute; ' + resp.status + ': ' + esc(String(resp.responseText).substring(0, 300)), 'errmsg');
+}
+
+// ---------------- inicio ----------------
+
+window.onload = function() {
+  window.resizeTo(1050, 760);
+  window.moveTo(90, 50);
+  loadCfg();
+  viewWelcome();
+  iniciarCuenta();
+};
+</script>
+</body>
+</html>
