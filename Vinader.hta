@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html>
 <head>
 <title>Vinader Computacion - Auditoria Portable</title>
@@ -96,15 +96,16 @@ function logErr(src, msg) {
 
 function baseDir() {
   var u = unescape(document.URL);
-  u = u.replace(/^file:\/\/\//i, '').replace(/\//g, '\\');
-  u = u.replace(/^\\+([A-Za-z]:)/, '$1'); // corrige \F:\ -> F:\ (rutas de pendrive)
+  u = u.replace(/^file:\/\/+/i, '');      // quita file:// (2+ barras)
+  u = u.replace(/\//g, '\\');             // slashes -> backslashes
+  u = u.replace(/^\\+([A-Za-z]:)/, '$1'); // \F:\ -> F:\
   return u.substring(0, u.lastIndexOf('\\'));
 }
 
 function fso() { return new ActiveXObject('Scripting.FileSystemObject'); }
 
 function esc(s) {
-  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s == null ? '' : s).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;');
 }
 
 function jstr(v) {
@@ -167,8 +168,9 @@ function pad(n, w) {
 
 function each(ns, wql, cb) {
   try {
-    var wmi = GetObject('winmgmts:{impersonationLevel=impersonate}!\\\\.\\' + ns);
-    var e = new Enumerator(wmi.ExecQuery(wql));
+    var loc = new ActiveXObject('WbemScripting.SWbemLocator');
+    var srv = loc.ConnectServer('.', ns);
+    var e = new Enumerator(srv.ExecQuery(wql));
     while (!e.atEnd()) { cb(e.item()); e.moveNext(); }
   } catch (err) {
     logErr('WMI [' + ns + '] ' + wql, (err && err.message) ? err.message : String(err));
@@ -211,41 +213,44 @@ function saveCfg() {
 function show(html) { document.getElementById('app').innerHTML = html; }
 
 function esNavegador() {
-  return (typeof ActiveXObject === 'undefined');
+  try {
+    new ActiveXObject('Scripting.FileSystemObject'); // prueba real (typeof miente en mshta IE=edge)
+    return false;
+  } catch (e) { return true; }
 }
 
 function htmlNavegador() {
-  return '<div class="centro"><h1>VINADER COMPUTACI&Oacute;N</h1>' +
+  return '<div class="centro"><h1>VINADER COMPUTACI&Oacute;N<\/h1>' +
     '<div class="card" style="max-width:640px;margin:30px auto;text-align:left;">' +
-    '<p class="big" style="margin-top:0;"><span class="crit">&#9679; Est&aacute;s viendo la app en el NAVEGADOR (Chrome/Edge), no la app real.</span></p>' +
-    '<p>El navegador <b>no puede leer el hardware</b> del equipo: es una limitaci&oacute;n de seguridad de todos los navegadores.</p>' +
-    '<p><b>Cierra esta ventana</b> y abre la aplicaci&oacute;n as&iacute; (cualquiera):</p>' +
-    '<p class="meta">&bull; Doble clic en <b>VINADER.bat</b> de la ra&iacute;z del pendrive (recomendado).<br/>' +
-    '&bull; Doble clic en <b>Vinader.hta</b> dentro de la carpeta.<br/>' +
-    '&bull; O simplemente <b>reconecta el pendrive</b>: esta PC ya tiene la autoejecuci&oacute;n instalada.</p>' +
-    '</div></div>';
+    '<p class="big" style="margin-top:0;"><span class="crit">&#9679; Est&aacute;s viendo la app en el NAVEGADOR (Chrome/Edge), no la app real.<\/span><\/p>' +
+    '<p>El navegador <b>no puede leer el hardware<\/b> del equipo: es una limitaci&oacute;n de seguridad de todos los navegadores.<\/p>' +
+    '<p><b>Cierra esta ventana<\/b> y abre la aplicaci&oacute;n as&iacute; (cualquiera):<\/p>' +
+    '<p class="meta">&bull; Doble clic en <b>VINADER.bat<\/b> de la ra&iacute;z del pendrive (recomendado).<br/>' +
+    '&bull; Doble clic en <b>Vinader.hta<\/b> dentro de la carpeta.<br/>' +
+    '&bull; O simplemente <b>reconecta el pendrive<\/b>: esta PC ya tiene la autoejecuci&oacute;n instalada.<\/p>' +
+    '<\/div><\/div>';
 }
 
 function viewWelcome() {
   show(
     '<div class="centro">' +
-      '<h1>VINADER COMPUTACI&Oacute;N</h1>' +
-      '<div class="sub">Auditor&iacute;a portable de componentes &mdash; v1.0</div>' +
-  t += '<div class="card" style="max-width:640px;margin:30px auto;text-align:left;">' +
-    (esNavegador() ? '<p class="crit" style="margin-top:0;">&#9679; Est&aacute;s en el NAVEGADOR: cierra esta ventana y usa VINADER.bat del pendrive (la app de verdad).</p>' : '') +
-        '<p class="big" style="margin-top:0;">Esta memoria USB desea <b>analizar los componentes</b> de este equipo (PC, laptop o all-in-one).</p>' +
-        '<p>Se leer&aacute;: procesador, memoria RAM, discos y su estado de salud, bater&iacute;a, placa base, BIOS, tarjetas de video, unidades y sistema operativo.</p>' +
-        '<p class="meta">&bull; No se instala nada en el equipo.<br/>&bull; Solo se lee informaci&oacute;n, no se modifica el sistema.<br/>&bull; El informe se guarda en la propia memoria USB y puede subirse a GitHub.</p>' +
-        '<p style="margin-top:20px;">&iquest;Permitir el an&aacute;lisis?</p>' +
-        '<button class="btn btn-ok" onclick="viewScan();">S&iacute;, analizar este equipo</button>' +
-        '<button class="btn btn-no" onclick="viewCancel();">No permitir</button>' +
-        '<div class="count" id="cuenta">30</div>' +
-        '<div class="meta">El an&aacute;lisis comenzar&aacute; <b>autom&aacute;ticamente</b> en <span id="cuentaTxt">30</span> segundos ' +
-        '(modo desatendido: por si el equipo est&aacute; congelado o sin nadie para aceptar).</div>' +
-        '<button class="btn btn-no" style="margin-top:10px;" onclick="detenerCuenta(true);">Detener cuenta autom&aacute;tica</button>' +
-        '<p class="nota" style="margin-top:14px;">Primera vez en esta PC? <button class="btn btn-warn" style="padding:7px 14px;font-size:12px;" onclick="instalarAutoEnPC();">&#9889; Instalar autoejecuci&oacute;n (una sola vez por PC)</button><br/>Con esto, en las pr&oacute;ximas visitas la app se abrir&aacute; sola al conectar el pendrive.</p>' +
-      '</div>' +
-    '</div>'
+      '<h1>VINADER COMPUTACI&Oacute;N<\/h1>' +
+      '<div class="sub">Auditor&iacute;a portable de componentes &mdash; v1.0<\/div>' +
+      '<div class="card" style="max-width:640px;margin:30px auto;text-align:left;">' +
+    (esNavegador() ? '<p class="crit" style="margin-top:0;">&#9679; Est&aacute;s en el NAVEGADOR: cierra esta ventana y usa VINADER.bat del pendrive (la app de verdad).<\/p>' : '') +
+        '<p class="big" style="margin-top:0;">Esta memoria USB desea <b>analizar los componentes<\/b> de este equipo (PC, laptop o all-in-one).<\/p>' +
+        '<p>Se leer&aacute;: procesador, memoria RAM, discos y su estado de salud, bater&iacute;a, placa base, BIOS, tarjetas de video, unidades y sistema operativo.<\/p>' +
+        '<p class="meta">&bull; No se instala nada en el equipo.<br/>&bull; Solo se lee informaci&oacute;n, no se modifica el sistema.<br/>&bull; El informe se guarda en la propia memoria USB y puede subirse a GitHub.<\/p>' +
+        '<p style="margin-top:20px;">&iquest;Permitir el an&aacute;lisis?<\/p>' +
+        '<button class="btn btn-ok" onclick="viewScan();">S&iacute;, analizar este equipo<\/button>' +
+        '<button class="btn btn-no" onclick="viewCancel();">No permitir<\/button>' +
+        '<div class="count" id="cuenta">30<\/div>' +
+        '<div class="meta">El an&aacute;lisis comenzar&aacute; <b>autom&aacute;ticamente<\/b> en <span id="cuentaTxt">30<\/span> segundos ' +
+        '(modo desatendido: por si el equipo est&aacute; congelado o sin nadie para aceptar).<\/div>' +
+        '<button class="btn btn-no" style="margin-top:10px;" onclick="detenerCuenta(true);">Detener cuenta autom&aacute;tica<\/button>' +
+        '<p class="nota" style="margin-top:14px;">Primera vez en esta PC? <button class="btn btn-warn" style="padding:7px 14px;font-size:12px;" onclick="instalarAutoEnPC();">&#9889; Instalar autoejecuci&oacute;n (una sola vez por PC)<\/button><br/>Con esto, en las pr&oacute;ximas visitas la app se abrir&aacute; sola al conectar el pendrive.<\/p>' +
+      '<\/div>' +
+    '<\/div>'
   );
 }
 
@@ -272,7 +277,7 @@ function detenerCuenta(aviso) {
   var el = document.getElementById('cuenta');
   if (el) el.innerHTML = '&infin;';
   var elTxt = document.getElementById('cuentaTxt');
-  if (elTxt) elTxt.parentNode.innerHTML = 'cuenta autom&aacute;tica <b>detenida</b>';
+  if (elTxt) elTxt.parentNode.innerHTML = 'cuenta autom&aacute;tica <b>detenida<\/b>';
   if (aviso) {
     var av = document.createElement('div');
     av.className = 'nota';
@@ -292,42 +297,42 @@ function instalarAutoEnPC() {
 
 function viewCancel() {
   detenerCuenta(false);
-  show('<div class="centro"><h1>An&aacute;lisis cancelado</h1><p class="sub">No se ley&oacute; ninguna informaci&oacute;n del equipo.</p></div>');
+  show('<div class="centro"><h1>An&aacute;lisis cancelado<\/h1><p class="sub">No se ley&oacute; ninguna informaci&oacute;n del equipo.<\/p><\/div>');
   setTimeout(function() { window.close(); }, 2500);
 }
 
 function viewScan() {
   detenerCuenta(false);
-  show('<div class="centro"><h1>Analizando componentes...</h1><p class="spinner">&#9696; Leyendo informaci&oacute;n del hardware, un momento...</p></div>');
+  show('<div class="centro"><h1>Analizando componentes...<\/h1><p class="spinner">&#9696; Leyendo informaci&oacute;n del hardware, un momento...<\/p><\/div>');
   setTimeout(doScan, 150);
 }
 
 function viewSettings(msg, msgCls) {
   var t = '';
-  t += '<h1>VINADER COMPUTACI&Oacute;N</h1><div class="sub">Configuraci&oacute;n &mdash; se guarda en la memoria USB (vinader_config.json)</div>';
-  if (msg) t += '<p class="' + (msgCls || 'okmsg') + '">' + msg + '</p>';
+  t += '<h1>VINADER COMPUTACI&Oacute;N<\/h1><div class="sub">Configuraci&oacute;n &mdash; se guarda en la memoria USB (vinader_config.json)<\/div>';
+  if (msg) t += '<p class="' + (msgCls || 'okmsg') + '">' + msg + '<\/p>';
   t += '<div class="card" style="max-width:720px;">';
-  t += '<h2>Informe</h2>';
-  t += '<label class="field">Nombre del t&eacute;cnico (aparece en el informe)</label>';
+  t += '<h2>Informe<\/h2>';
+  t += '<label class="field">Nombre del t&eacute;cnico (aparece en el informe)<\/label>';
   t += '<input type="text" id="f_tecnico" value="' + esc(CFG.tecnico) + '" />';
-  t += '<h2>Subida a GitHub</h2>';
-  t += '<label class="field">Usuario u organizaci&oacute;n de GitHub</label>';
+  t += '<h2>Subida a GitHub<\/h2>';
+  t += '<label class="field">Usuario u organizaci&oacute;n de GitHub<\/label>';
   t += '<input type="text" id="f_owner" value="' + esc(CFG.ghOwner) + '" />';
-  t += '<label class="field">Repositorio</label>';
+  t += '<label class="field">Repositorio<\/label>';
   t += '<input type="text" id="f_repo" value="' + esc(CFG.ghRepo) + '" />';
-  t += '<label class="field">Token de acceso personal (PAT) &mdash; permiso "contents: read &amp; write"</label>';
+  t += '<label class="field">Token de acceso personal (PAT) &mdash; permiso "contents: read &amp; write"<\/label>';
   t += '<input type="password" id="f_token" value="' + esc(CFG.ghToken) + '" />';
-  t += '<label class="field">Rama</label>';
+  t += '<label class="field">Rama<\/label>';
   t += '<input type="text" id="f_branch" value="' + esc(CFG.ghBranch) + '" />';
-  t += '<label class="field">Carpeta destino dentro del repositorio</label>';
+  t += '<label class="field">Carpeta destino dentro del repositorio<\/label>';
   t += '<input type="text" id="f_folder" value="' + esc(CFG.ghFolder) + '" />';
-  t += '<h2>Modo 100% autom&aacute;tico</h2>';
+  t += '<h2>Modo 100% autom&aacute;tico<\/h2>';
   t += '<input type="checkbox" id="f_auto"' + (CFG.auto !== '0' ? ' checked' : '') + ' /> ';
-  t += '<span class="meta">Al terminar el an&aacute;lisis, generar el Word autom&aacute;ticamente en la memoria USB y subirlo a GitHub (si est&aacute; configurado), sin pulsar ning&uacute;n bot&oacute;n.</span>';
-  t += '<p class="nota">El token se guarda sin cifrar en la memoria USB. No lo compartas ni subas este archivo a un repositorio p&uacute;blico.</p>';
-  t += '<button class="btn btn-ok" onclick="saveSettings();">Guardar configuraci&oacute;n</button>';
-  t += '<button class="btn btn-no" onclick="backFromSettings();">Volver</button>';
-  t += '</div>';
+  t += '<span class="meta">Al terminar el an&aacute;lisis, generar el Word autom&aacute;ticamente en la memoria USB y subirlo a GitHub (si est&aacute; configurado), sin pulsar ning&uacute;n bot&oacute;n.<\/span>';
+  t += '<p class="nota">El token se guarda sin cifrar en la memoria USB. No lo compartas ni subas este archivo a un repositorio p&uacute;blico.<\/p>';
+  t += '<button class="btn btn-ok" onclick="saveSettings();">Guardar configuraci&oacute;n<\/button>';
+  t += '<button class="btn btn-no" onclick="backFromSettings();">Volver<\/button>';
+  t += '<\/div>';
   show(t);
 }
 
@@ -590,9 +595,9 @@ function worstStatus(items) {
 }
 
 function estadoHtml(e) {
-  if (e === 'CRITICO') return '<span class="crit">&#9679; CR&Iacute;TICO</span>';
-  if (e === 'ATENCION') return '<span class="warn">&#9679; ATENCI&Oacute;N</span>';
-  return '<span class="ok">&#9679; OK</span>';
+  if (e === 'CRITICO') return '<span class="crit">&#9679; CR&Iacute;TICO<\/span>';
+  if (e === 'ATENCION') return '<span class="warn">&#9679; ATENCI&Oacute;N<\/span>';
+  return '<span class="ok">&#9679; OK<\/span>';
 }
 
 function uptimeTxt() {
@@ -613,43 +618,43 @@ function viewResults() {
   for (var i = 0; i < items.length; i++) if (items[i].e !== 'OK') destacados.push(items[i]);
 
   var t = '';
-  t += '<h1>VINADER COMPUTACI&Oacute;N &mdash; Resultado del an&aacute;lisis</h1>';
-  t += '<div class="sub">Auditor&iacute;a portable v1.0</div>';
+  t += '<h1>VINADER COMPUTACI&Oacute;N &mdash; Resultado del an&aacute;lisis<\/h1>';
+  t += '<div class="sub">Auditor&iacute;a portable v1.0<\/div>';
 
   t += '<div class="card meta">';
-  t += '<b>Equipo:</b> ' + esc(meta.equipo) + ' &nbsp;|&nbsp; <b>Modelo:</b> ' + esc(meta.fab) +
-       ' &nbsp;|&nbsp; <b>Usuario:</b> ' + esc(meta.usuario) + '<br/>';
-  t += '<b>Sistema:</b> ' + esc(meta.os) + ' (' + esc(meta.osVer) + ') &nbsp;|&nbsp; <b>RAM total:</b> ' + meta.ramTotal +
-       ' &nbsp;|&nbsp; <b>SO instalado:</b> ' + esc(meta.install) + ' &nbsp;|&nbsp; <b>Encendido desde:</b> ' + esc(meta.boot) + ' (' + uptimeTxt() + ')<br/>';
-  t += '<b>Fecha del an&aacute;lisis:</b> ' + REP.fecha.toLocaleString();
-  t += '</div>';
+  t += '<b>Equipo:<\/b> ' + esc(meta.equipo) + ' &nbsp;|&nbsp; <b>Modelo:<\/b> ' + esc(meta.fab) +
+       ' &nbsp;|&nbsp; <b>Usuario:<\/b> ' + esc(meta.usuario) + '<br/>';
+  t += '<b>Sistema:<\/b> ' + esc(meta.os) + ' (' + esc(meta.osVer) + ') &nbsp;|&nbsp; <b>RAM total:<\/b> ' + meta.ramTotal +
+       ' &nbsp;|&nbsp; <b>SO instalado:<\/b> ' + esc(meta.install) + ' &nbsp;|&nbsp; <b>Encendido desde:<\/b> ' + esc(meta.boot) + ' (' + uptimeTxt() + ')<br/>';
+  t += '<b>Fecha del an&aacute;lisis:<\/b> ' + REP.fecha.toLocaleString();
+  t += '<\/div>';
 
   t += '<div class="card">';
   t += '<h2 style="margin-top:0;">Diagn&oacute;stico general: ';
-  if (worst === 'CRITICO') t += '<span class="crit">REQUIERE ATENCI&Oacute;N URGENTE</span>';
-  else if (worst === 'ATENCION') t += '<span class="warn">REQUIERE REVISI&Oacute;N</span>';
-  else t += '<span class="ok">TODO EN ORDEN</span>';
-  t += '</h2>';
+  if (worst === 'CRITICO') t += '<span class="crit">REQUIERE ATENCI&Oacute;N URGENTE<\/span>';
+  else if (worst === 'ATENCION') t += '<span class="warn">REQUIERE REVISI&Oacute;N<\/span>';
+  else t += '<span class="ok">TODO EN ORDEN<\/span>';
+  t += '<\/h2>';
 
   if (destacados.length) {
-    t += '<b>Lo m&aacute;s importante:</b><ul class="resumen">';
+    t += '<b>Lo m&aacute;s importante:<\/b><ul class="resumen">';
     for (var d = 0; d < destacados.length; d++) {
-      t += '<li>' + estadoHtml(destacados[d].e) + ' <b>' + esc(destacados[d].n) + '</b> (' + esc(destacados[d].s) + '): ' + destacados[d].d + '. <i>' + destacados[d].no + '</i></li>';
+      t += '<li>' + estadoHtml(destacados[d].e) + ' <b>' + esc(destacados[d].n) + '<\/b> (' + esc(destacados[d].s) + '): ' + destacados[d].d + '. <i>' + destacados[d].no + '<\/i><\/li>';
     }
-    t += '</ul>';
+    t += '<\/ul>';
   } else {
-    t += '<p class="ok">No se detectaron problemas relevantes en los componentes analizados.</p>';
+    t += '<p class="ok">No se detectaron problemas relevantes en los componentes analizados.<\/p>';
   }
-  t += '</div>';
+  t += '<\/div>';
 
   if (ERRORES.length) {
     t += '<div class="card">';
-    t += '<h2 style="margin-top:0;"><span class="crit">Errores registrados durante el proceso (' + ERRORES.length + ')</span></h2>';
+    t += '<h2 style="margin-top:0;"><span class="crit">Errores registrados durante el proceso (' + ERRORES.length + ')<\/span><\/h2>';
     t += '<ul class="resumen">';
     for (var er = 0; er < ERRORES.length; er++) {
-      t += '<li><b>' + esc(ERRORES[er].t) + '</b> &mdash; ' + esc(ERRORES[er].src) + ': ' + esc(ERRORES[er].msg) + '</li>';
+      t += '<li><b>' + esc(ERRORES[er].t) + '<\/b> &mdash; ' + esc(ERRORES[er].src) + ': ' + esc(ERRORES[er].msg) + '<\/li>';
     }
-    t += '</ul><p class="nota">Este registro completo tambi&eacute;n se incluye al final del informe Word.</p></div>';
+    t += '<\/ul><p class="nota">Este registro completo tambi&eacute;n se incluye al final del informe Word.<\/p><\/div>';
   }
 
   // detalle por seccion
@@ -660,32 +665,32 @@ function viewResults() {
   t += '<div class="card">';
   for (var x = 0; x < secciones.length; x++) {
     var sec = secciones[x];
-    t += '<h3>' + esc(sec) + '</h3><table><tr><th style="width:24%;">Componente</th><th>Detalle</th><th style="width:13%;">Estado</th><th style="width:22%;">Observaciones</th></tr>';
+    t += '<h3>' + esc(sec) + '<\/h3><table><tr><th style="width:24%;">Componente<\/th><th>Detalle<\/th><th style="width:13%;">Estado<\/th><th style="width:22%;">Observaciones<\/th><\/tr>';
     for (var y = 0; y < items.length; y++) {
       if (items[y].s !== sec) continue;
       var imp = (items[y].e !== 'OK');
-      t += '<tr' + (imp ? ' class="imp"' : '') + '><td><b>' + (imp ? '&#9733; ' : '') + esc(items[y].n) + '</b></td>' +
-           '<td>' + items[y].d + '</td>' +
-           '<td class="estado">' + estadoHtml(items[y].e) + '</td>' +
-           '<td><i>' + items[y].no + '</i></td></tr>';
+      t += '<tr' + (imp ? ' class="imp"' : '') + '><td><b>' + (imp ? '&#9733; ' : '') + esc(items[y].n) + '<\/b><\/td>' +
+           '<td>' + items[y].d + '<\/td>' +
+           '<td class="estado">' + estadoHtml(items[y].e) + '<\/td>' +
+           '<td><i>' + items[y].no + '<\/i><\/td><\/tr>';
     }
-    t += '</table>';
+    t += '<\/table>';
   }
-  t += '</div>';
+  t += '<\/div>';
 
   t += '<div class="card">';
-  t += '<label class="field" style="margin-top:0;">Informe a nombre del t&eacute;cnico:</label>';
+  t += '<label class="field" style="margin-top:0;">Informe a nombre del t&eacute;cnico:<\/label>';
   t += '<input type="text" id="tecnicoInline" value="' + esc(CFG.tecnico) + '" /> &nbsp; ';
-  t += '<input type="checkbox" id="alsoDesktop" /> <span class="meta">Guardar copia en el Escritorio de este equipo</span>';
+  t += '<input type="checkbox" id="alsoDesktop" /> <span class="meta">Guardar copia en el Escritorio de este equipo<\/span>';
   t += '<div style="margin-top:14px;">';
-  t += '<button class="btn btn-ok" onclick="generarWord();">Generar informe Word</button>';
-  t += '<button class="btn btn-blue" onclick="uploadGithub();">Subir informe a GitHub</button>';
-  t += '<button class="btn btn-warn" onclick="viewSettings();">Configuraci&oacute;n</button>';
-  t += '<button class="btn btn-no" onclick="viewScan();">Volver a analizar</button>';
-  t += '<button class="btn btn-no" onclick="instalarAutoEnPC();">&#9889; Instalar autoejecuci&oacute;n en esta PC</button>';
-  t += '</div>';
-  t += '<div id="ghResult" class="nota"></div>';
-  t += '</div>';
+  t += '<button class="btn btn-ok" onclick="generarWord();">Generar informe Word<\/button>';
+  t += '<button class="btn btn-blue" onclick="uploadGithub();">Subir informe a GitHub<\/button>';
+  t += '<button class="btn btn-warn" onclick="viewSettings();">Configuraci&oacute;n<\/button>';
+  t += '<button class="btn btn-no" onclick="viewScan();">Volver a analizar<\/button>';
+  t += '<button class="btn btn-no" onclick="instalarAutoEnPC();">&#9889; Instalar autoejecuci&oacute;n en esta PC<\/button>';
+  t += '<\/div>';
+  t += '<div id="ghResult" class="nota"><\/div>';
+  t += '<\/div>';
 
   show(t);
 }
@@ -701,9 +706,9 @@ function saveText(path, text) {
 }
 
 function estadoWord(e) {
-  if (e === 'CRITICO') return '<span class="crit">CRITICO</span>';
-  if (e === 'ATENCION') return '<span class="warn">ATENCION</span>';
-  return '<span class="ok">OK</span>';
+  if (e === 'CRITICO') return '<span class="crit">CRITICO<\/span>';
+  if (e === 'ATENCION') return '<span class="warn">ATENCION<\/span>';
+  return '<span class="ok">OK<\/span>';
 }
 
 function wordText(e) {
@@ -724,8 +729,8 @@ function wordHtml() {
 
   var h = '';
   h += '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">';
-  h += '<head><meta charset="utf-8"><title>Informe de componentes</title>';
-  h += '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->';
+  h += '<head><meta charset="utf-8"><title>Informe de componentes<\/title>';
+  h += '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print<\/w:View><w:Zoom>100<\/w:Zoom><\/w:WordDocument><\/xml><![endif]-->';
   h += '<style>';
   h += '@page { size: 21cm 29.7cm; margin: 2cm; }';
   h += 'body { font-family: Calibri, Arial; font-size: 11pt; color: #1a1a1a; }';
@@ -745,78 +750,78 @@ function wordHtml() {
   h += '.meta-tbl td { border: 0; padding: 2px 10px 2px 0; font-size: 10pt; }';
   h += 'li { margin: 3px 0; }';
   h += '.pie { color: #666666; font-size: 9pt; border-top: 1px solid #999999; margin-top: 26px; padding-top: 6px; }';
-  h += '</style></head><body>';
+  h += '<\/style><\/head><body>';
 
   // encabezado
-  h += '<p class="empresa">VINADER COMPUTACI&Oacute;N</p>';
-  h += '<p class="empresa-sub">Servicio t&eacute;cnico &mdash; Informe de auditor&iacute;a de componentes</p>';
-  h += '<h1>Informe de estado del equipo</h1>';
-  h += '<p><b>Veredicto general: <span class="' + (worst==='CRITICO'?'veredicto-crit':(worst==='ATENCION'?'veredicto-warn':'veredicto-ok')) + '">' + veredicto + '</span></b></p>';
+  h += '<p class="empresa">VINADER COMPUTACI&Oacute;N<\/p>';
+  h += '<p class="empresa-sub">Servicio t&eacute;cnico &mdash; Informe de auditor&iacute;a de componentes<\/p>';
+  h += '<h1>Informe de estado del equipo<\/h1>';
+  h += '<p><b>Veredicto general: <span class="' + (worst==='CRITICO'?'veredicto-crit':(worst==='ATENCION'?'veredicto-warn':'veredicto-ok')) + '">' + veredicto + '<\/span><\/b><\/p>';
 
   // datos generales
   h += '<table class="meta-tbl">';
-  h += '<tr><td><b>Equipo:</b></td><td>' + esc(meta.equipo) + '</td><td><b>Fecha del an&aacute;lisis:</b></td><td>' + f.toLocaleString() + '</td></tr>';
-  h += '<tr><td><b>Fabricante / Modelo:</b></td><td>' + esc(meta.fab) + '</td><td><b>Sistema operativo:</b></td><td>' + esc(meta.os) + ' (' + esc(meta.osVer) + ')</td></tr>';
-  h += '<tr><td><b>Usuario:</b></td><td>' + esc(meta.usuario) + '</td><td><b>SO instalado el:</b></td><td>' + esc(meta.install) + '</td></tr>';
-  h += '<tr><td><b>Memoria RAM total:</b></td><td>' + meta.ramTotal + '</td><td><b>Encendido desde:</b></td><td>' + esc(meta.boot) + ' (' + uptimeTxt() + ')</td></tr>';
-  h += '<tr><td><b>T&eacute;cnico:</b></td><td>' + esc(tecnico || 'No indicado') + '</td><td><b>S/N del equipo:</b></td><td>' + esc(meta.snEquipo || '&mdash;') + '</td></tr>';
-  h += '</table>';
+  h += '<tr><td><b>Equipo:<\/b><\/td><td>' + esc(meta.equipo) + '<\/td><td><b>Fecha del an&aacute;lisis:<\/b><\/td><td>' + f.toLocaleString() + '<\/td><\/tr>';
+  h += '<tr><td><b>Fabricante / Modelo:<\/b><\/td><td>' + esc(meta.fab) + '<\/td><td><b>Sistema operativo:<\/b><\/td><td>' + esc(meta.os) + ' (' + esc(meta.osVer) + ')<\/td><\/tr>';
+  h += '<tr><td><b>Usuario:<\/b><\/td><td>' + esc(meta.usuario) + '<\/td><td><b>SO instalado el:<\/b><\/td><td>' + esc(meta.install) + '<\/td><\/tr>';
+  h += '<tr><td><b>Memoria RAM total:<\/b><\/td><td>' + meta.ramTotal + '<\/td><td><b>Encendido desde:<\/b><\/td><td>' + esc(meta.boot) + ' (' + uptimeTxt() + ')<\/td><\/tr>';
+  h += '<tr><td><b>T&eacute;cnico:<\/b><\/td><td>' + esc(tecnico || 'No indicado') + '<\/td><td><b>S/N del equipo:<\/b><\/td><td>' + esc(meta.snEquipo || '&mdash;') + '<\/td><\/tr>';
+  h += '<\/table>';
 
   // destacados
   var destacados = [];
   for (var i = 0; i < items.length; i++) if (items[i].e !== 'OK') destacados.push(items[i]);
 
-  h += '<h2>Lo m&aacute;s importante (resumen destacado)</h2>';
+  h += '<h2>Lo m&aacute;s importante (resumen destacado)<\/h2>';
   if (destacados.length) {
     h += '<ul>';
     for (var d = 0; d < destacados.length; d++) {
       h += '<li class="' + (destacados[d].e==='CRITICO'?'crit':'warn') + '">' +
-           '<b>' + esc(destacados[d].n) + '</b> (' + esc(destacados[d].s) + '): ' + destacados[d].d +
-           '. <i>' + destacados[d].no + '</i></li>';
+           '<b>' + esc(destacados[d].n) + '<\/b> (' + esc(destacados[d].s) + '): ' + destacados[d].d +
+           '. <i>' + destacados[d].no + '<\/i><\/li>';
     }
-    h += '</ul>';
+    h += '<\/ul>';
   } else {
-    h += '<p class="ok">No se detectaron problemas relevantes en los componentes analizados.</p>';
+    h += '<p class="ok">No se detectaron problemas relevantes en los componentes analizados.<\/p>';
   }
 
   // detalle por seccion
-  h += '<h2>Detalle completo de componentes</h2>';
-  h += '<p style="font-size:9pt; color:#666666;">Se muestra <b>toda</b> la informaci&oacute;n le&iacute;da. Las filas con fondo amarillo y &#9733; son los puntos que requieren atenci&oacute;n.</p>';
+  h += '<h2>Detalle completo de componentes<\/h2>';
+  h += '<p style="font-size:9pt; color:#666666;">Se muestra <b>toda<\/b> la informaci&oacute;n le&iacute;da. Las filas con fondo amarillo y &#9733; son los puntos que requieren atenci&oacute;n.<\/p>';
   var secciones = [];
   for (var s = 0; s < items.length; s++) {
     if (secciones.length === 0 || secciones[secciones.length-1] !== items[s].s) secciones.push(items[s].s);
   }
   for (var x = 0; x < secciones.length; x++) {
     var sec = secciones[x];
-    h += '<h3>' + esc(sec) + '</h3>';
-    h += '<table><tr><th style="width:24%;">Componente</th><th style="width:30%;">Detalle</th><th style="width:11%;">Estado</th><th style="width:35%;">Observaciones</th></tr>';
+    h += '<h3>' + esc(sec) + '<\/h3>';
+    h += '<table><tr><th style="width:24%;">Componente<\/th><th style="width:30%;">Detalle<\/th><th style="width:11%;">Estado<\/th><th style="width:35%;">Observaciones<\/th><\/tr>';
     for (var y = 0; y < items.length; y++) {
       if (items[y].s !== sec) continue;
       var imp = (items[y].e !== 'OK');
       var cls = imp ? ' class="hl"' : '';
-      h += '<tr' + cls + '><td><b>' + (imp ? '&#9733; ' : '') + esc(items[y].n) + '</b></td>' +
-           '<td>' + items[y].d + '</td>' +
-           '<td>' + estadoWord(items[y].e) + '</td>' +
-           '<td><i>' + items[y].no + '</i></td></tr>';
+      h += '<tr' + cls + '><td><b>' + (imp ? '&#9733; ' : '') + esc(items[y].n) + '<\/b><\/td>' +
+           '<td>' + items[y].d + '<\/td>' +
+           '<td>' + estadoWord(items[y].e) + '<\/td>' +
+           '<td><i>' + items[y].no + '<\/i><\/td><\/tr>';
     }
-    h += '</table>';
+    h += '<\/table>';
   }
 
-  h += '<h2>Registro de errores del an&aacute;lisis</h2>';
+  h += '<h2>Registro de errores del an&aacute;lisis<\/h2>';
   if (ERRORES.length) {
-    h += '<p>Se registraron <b>' + ERRORES.length + '</b> error(es) durante el proceso. Detalle t&eacute;cnico completo:</p>';
-    h += '<table><tr><th style="width:5%;">#</th><th style="width:13%;">Hora</th><th style="width:32%;">M&oacute;dulo / proceso</th><th>Descripci&oacute;n del error</th></tr>';
+    h += '<p>Se registraron <b>' + ERRORES.length + '<\/b> error(es) durante el proceso. Detalle t&eacute;cnico completo:<\/p>';
+    h += '<table><tr><th style="width:5%;">#<\/th><th style="width:13%;">Hora<\/th><th style="width:32%;">M&oacute;dulo / proceso<\/th><th>Descripci&oacute;n del error<\/th><\/tr>';
     for (var z = 0; z < ERRORES.length; z++) {
-      h += '<tr><td>' + (z + 1) + '</td><td>' + esc(ERRORES[z].t) + '</td><td>' + esc(ERRORES[z].src) + '</td><td>' + esc(ERRORES[z].msg) + '</td></tr>';
+      h += '<tr><td>' + (z + 1) + '<\/td><td>' + esc(ERRORES[z].t) + '<\/td><td>' + esc(ERRORES[z].src) + '<\/td><td>' + esc(ERRORES[z].msg) + '<\/td><\/tr>';
     }
-    h += '</table>';
+    h += '<\/table>';
   } else {
-    h += '<p class="ok">No se registraron errores durante el an&aacute;lisis: todos los componentes se leyeron correctamente.</p>';
+    h += '<p class="ok">No se registraron errores durante el an&aacute;lisis: todos los componentes se leyeron correctamente.<\/p>';
   }
 
   h += '<p class="pie">Informe generado autom&aacute;ticamente por la herramienta portable de auditor&iacute;a de Vinader Computaci&oacute;n. ' +
-       'La informaci&oacute;n fue le&iacute;da directamente del hardware mediante WMI el ' + f.toLocaleString() + '.</p>';
-  h += '</body></html>';
+       'La informaci&oacute;n fue le&iacute;da directamente del hardware mediante WMI el ' + f.toLocaleString() + '.<\/p>';
+  h += '<\/body><\/html>';
   return h;
 }
 
@@ -908,7 +913,7 @@ function ghApi(method, url, token, body) {
 
 function uploadGithub() {
   var out = document.getElementById('ghResult');
-  function say(msg, cls) { if (out) out.innerHTML = '<span class="' + cls + '">' + msg + '</span>'; }
+  function say(msg, cls) { if (out) out.innerHTML = '<span class="' + cls + '">' + msg + '<\/span>'; }
   if (!REP || !REP.lastFile) { alert('Primero genera el informe Word.'); return; }
   if (!CFG.ghOwner || !CFG.ghRepo || !CFG.ghToken) {
     viewSettings('Para subir informes a GitHub completa usuario, repositorio y token en la configuraci&oacute;n.', 'warn');
@@ -932,7 +937,7 @@ function uploadGithub() {
   }
 
   if (resp.status === 200 || resp.status === 201) {
-    say('<span class="okmsg">Informe subido correctamente a ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').</span>', 'okmsg');
+    say('<span class="okmsg">Informe subido correctamente a ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').<\/span>', 'okmsg');
     return;
   }
   if (resp.status === 422) {
@@ -947,7 +952,7 @@ function uploadGithub() {
                (CFG.ghBranch ? ',"branch":' + jstr(CFG.ghBranch) : '') + '}';
         var resp2 = ghApi('PUT', url, CFG.ghToken, body);
         if (resp2.status === 200 || resp2.status === 201) {
-          say('<span class="okmsg">Informe actualizado correctamente en ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').</span>', 'okmsg');
+          say('<span class="okmsg">Informe actualizado correctamente en ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').<\/span>', 'okmsg');
           return;
         }
         say('GitHub respondi&oacute; ' + resp2.status + ': ' + esc(resp2.responseText), 'errmsg');
@@ -964,14 +969,25 @@ function uploadGithub() {
 
 // ---------------- inicio ----------------
 
-window.onload = function() {
-  window.resizeTo(1050, 760);
-  window.moveTo(90, 50);
-  loadCfg();
-  dbgLog('onload: esNavegador=' + esNavegador() + ' auto=' + CFG.auto);
-  viewWelcome();
-  iniciarCuenta();
-};
+var __iniciado = false;
+function iniciarTodo() {
+  if (__iniciado) return;
+  __iniciado = true;
+  try {
+    window.resizeTo(1050, 760);
+    window.moveTo(90, 50);
+    loadCfg();
+    dbgLog('inicio: esNavegador=' + esNavegador() + ' auto=' + CFG.auto);
+    viewWelcome();
+    iniciarCuenta();
+  } catch (e) {
+    dbgLog('ERROR EN INICIO: ' + e.message);
+    alert('Error al iniciar la auditoria: ' + e.message);
+  }
+}
+window.onload = iniciarTodo;
+iniciarTodo();
 </script>
 </body>
 </html>
+
