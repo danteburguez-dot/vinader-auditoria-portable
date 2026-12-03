@@ -1,0 +1,57 @@
+=====================================================
+ VINADER COMPUTACION - App Android (Auditoria)
+=====================================================
+
+QUE HACE
+--------
+- Analiza los componentes del TELEFONO:
+  * Modelo, marca, version de Android, parche de seguridad
+  * Bateria: carga, estado, quimica, voltaje, temperatura,
+    salud del hardware y DESGASTE estimado (diseño vs carga plena)
+  * RAM total y disponible
+  * CPU: nucleos, arquitectura, chip (SoC)
+  * Almacenamiento interno: total y libre (alerta si queda poco)
+  * Pantalla: resolucion y densidad
+  * Sensores del telefono
+- Muestra el resultado en pantalla con el diagnostico general,
+  lo mas importante destacado y el detalle completo.
+- Genera el MISMO informe Word que la version de PC y lo guarda
+  en el PENDRIVE conectado por OTG:
+     Informes\<Modelo>\<fecha_hora>.doc
+  (mismo esquema que la version Windows, carpeta por telefono)
+- Si el analisis falla en algo, el registro de errores detallado
+  va al final del Word.
+- NO sube nada a internet: todo queda en el pendrive.
+
+COMO SE INSTALA EN UN TELEFONO
+------------------------------
+1. Copia VinaderAuditoria.apk al telefono (o al pendrive).
+2. Abre el APK desde el telefono. Android dira que es una app
+   "desconocida": dar permiso de instalacion SOLO para esa
+   instalacion (Configuracion > Instalar apps desconocidas > 
+   permitir al explorador de archivos). Es un paso unico.
+3. Abre "Vinader Auditoria" y pulsa "Analizar este telefono".
+4. PRIMERA VEZ que guarda: el telefono pedira elegir la carpeta
+   del pendrive (conectado por OTG). Elige la carpeta y listo:
+   queda guardada para siempre en ese telefono.
+
+REQUISITOS
+----------
+- Android 7.0 (Nougat) o superior.
+- Para guardar en USB: pendrive + adaptador/cable OTG.
+
+ARCHIVOS DEL PROYECTO
+---------------------
+- AndroidManifest.xml : ficha de la app
+- src/.../MainActivity.java : todo el codigo de la app
+- build-apk.ps1 : script que compila el APK (aapt2+javac+d8)
+- VinaderAuditoria.apk : la app lista para instalar
+
+LIMITACIONES (por diseño de Android)
+------------------------------------
+- Android exige instalar la app una vez por telefono y aceptar
+  el selector de carpeta una vez: ninguna app puede saltarse eso.
+- El desgaste de bateria depende de que el fabricante exponga
+  charge_full/charge_full_design; si no, se indica en el informe.
+- La app no pide permisos peligrosos (no lee fotos, contactos
+  ni ubicacion): solo estadisticas del sistema.
