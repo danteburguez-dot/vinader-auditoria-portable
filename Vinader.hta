@@ -197,12 +197,29 @@ function saveCfg() {
 
 function show(html) { document.getElementById('app').innerHTML = html; }
 
+function esNavegador() {
+  return (typeof ActiveXObject === 'undefined');
+}
+
+function htmlNavegador() {
+  return '<div class="centro"><h1>VINADER COMPUTACI&Oacute;N</h1>' +
+    '<div class="card" style="max-width:640px;margin:30px auto;text-align:left;">' +
+    '<p class="big" style="margin-top:0;"><span class="crit">&#9679; Est&aacute;s viendo la app en el NAVEGADOR (Chrome/Edge), no la app real.</span></p>' +
+    '<p>El navegador <b>no puede leer el hardware</b> del equipo: es una limitaci&oacute;n de seguridad de todos los navegadores.</p>' +
+    '<p><b>Cierra esta ventana</b> y abre la aplicaci&oacute;n as&iacute; (cualquiera):</p>' +
+    '<p class="meta">&bull; Doble clic en <b>VINADER.bat</b> de la ra&iacute;z del pendrive (recomendado).<br/>' +
+    '&bull; Doble clic en <b>Vinader.hta</b> dentro de la carpeta.<br/>' +
+    '&bull; O simplemente <b>reconecta el pendrive</b>: esta PC ya tiene la autoejecuci&oacute;n instalada.</p>' +
+    '</div></div>';
+}
+
 function viewWelcome() {
   show(
     '<div class="centro">' +
       '<h1>VINADER COMPUTACI&Oacute;N</h1>' +
       '<div class="sub">Auditor&iacute;a portable de componentes &mdash; v1.0</div>' +
-      '<div class="card" style="max-width:640px;margin:30px auto;text-align:left;">' +
+  t += '<div class="card" style="max-width:640px;margin:30px auto;text-align:left;">' +
+    (esNavegador() ? '<p class="crit" style="margin-top:0;">&#9679; Est&aacute;s en el NAVEGADOR: cierra esta ventana y usa VINADER.bat del pendrive (la app de verdad).</p>' : '') +
         '<p class="big" style="margin-top:0;">Esta memoria USB desea <b>analizar los componentes</b> de este equipo (PC, laptop o all-in-one).</p>' +
         '<p>Se leer&aacute;: procesador, memoria RAM, discos y su estado de salud, bater&iacute;a, placa base, BIOS, tarjetas de video, unidades y sistema operativo.</p>' +
         '<p class="meta">&bull; No se instala nada en el equipo.<br/>&bull; Solo se lee informaci&oacute;n, no se modifica el sistema.<br/>&bull; El informe se guarda en la propia memoria USB y puede subirse a GitHub.</p>' +
@@ -320,6 +337,7 @@ function backFromSettings() {
 // ---------------- analisis del hardware ----------------
 
 function doScan() {
+  if (esNavegador()) { show(htmlNavegador()); return; }
   ERRORES = [];
   REP = null;
   try { doScanCore(); }
@@ -795,6 +813,7 @@ function sanitizeName(s) {
 
 function generarWord(silencioso) {
   if (!REP) { alert('Primero realiza el analisis.'); return; }
+  if (esNavegador()) { show(htmlNavegador()); return; }
   var f = REP.fecha;
   // nombre del word: fecha y hora exacta de la copia
   var fname = pad(f.getFullYear(),4) + '-' + pad(f.getMonth()+1,2) + '-' + pad(f.getDate(),2) +
