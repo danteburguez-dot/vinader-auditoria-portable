@@ -84,7 +84,7 @@ function logErr(src, msg) {
 function baseDir() {
   var u = unescape(document.URL);
   u = u.replace(/^file:\/\/\//i, '').replace(/\//g, '\\');
-  if (u.charAt(0) !== '\\') u = '\\' + u;
+  u = u.replace(/^\\+([A-Za-z]:)/, '$1'); // corrige \F:\ -> F:\ (rutas de pendrive)
   return u.substring(0, u.lastIndexOf('\\'));
 }
 
