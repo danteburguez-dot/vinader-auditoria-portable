@@ -74,9 +74,22 @@ var CFG_FILE = 'vinader_config.json';
 var CFG = { ghOwner:'', ghRepo:'', ghToken:'', ghBranch:'main', ghFolder:'informes', tecnico:'', auto:'1' };
 var REP = null; // resultado del ultimo analisis
 var ERRORES = []; // registro detallado de errores del proceso
+var DBG = [];
+
+function dbgLog(s) {
+  DBG.push((new Date()).toLocaleTimeString() + ' - ' + s);
+  try {
+    var st = new ActiveXObject('ADODB.Stream');
+    st.Type = 2; st.Charset = 'utf-8'; st.Open();
+    st.WriteText(DBG.join('\r\n'));
+    st.SaveToFile(baseDir() + '\\vinader_debug.txt', 2);
+    st.Close();
+  } catch (e) { /* depuracion no bloquea */ }
+}
 
 function logErr(src, msg) {
   ERRORES.push({ src: src, msg: String(msg == null ? '' : msg), t: (new Date()).toLocaleTimeString() });
+  dbgLog('ERROR ' + src + ': ' + msg);
 }
 
 // ---------------- utilidades basicas ----------------
@@ -337,6 +350,7 @@ function backFromSettings() {
 // ---------------- analisis del hardware ----------------
 
 function doScan() {
+  dbgLog('doScan iniciado (auto=' + CFG.auto + ')');
   if (esNavegador()) { show(htmlNavegador()); return; }
   ERRORES = [];
   REP = null;
@@ -350,6 +364,7 @@ function doScan() {
 }
 
 function programarAuto() {
+  dbgLog('programarAuto: auto=' + CFG.auto + ' REP=' + (REP ? 'si' : 'no'));
   if (CFG.auto === '0') return;
   setTimeout(function() {
     if (!REP) return;
@@ -560,6 +575,7 @@ function doScanCore() {
   });
 
   REP = { items: items, meta: meta, fecha: new Date(), lastFile: '' };
+  dbgLog('scan OK: items=' + items.length + ' equipo=' + meta.equipo);
   viewResults();
   programarAuto();
 }
@@ -812,6 +828,7 @@ function sanitizeName(s) {
 }
 
 function generarWord(silencioso) {
+  dbgLog('generarWord silencioso=' + silencioso + ' REP=' + (REP ? 'si' : 'no'));
   if (!REP) { alert('Primero realiza el analisis.'); return; }
   if (esNavegador()) { show(htmlNavegador()); return; }
   var f = REP.fecha;
@@ -951,6 +968,7 @@ window.onload = function() {
   window.resizeTo(1050, 760);
   window.moveTo(90, 50);
   loadCfg();
+  dbgLog('onload: esNavegador=' + esNavegador() + ' auto=' + CFG.auto);
   viewWelcome();
   iniciarCuenta();
 };
