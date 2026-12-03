@@ -52,10 +52,10 @@ Next
 
     $action   = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $vbs + '"')
     $settings = New-ScheduledTaskSettingsSet -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+    $principal = New-ScheduledTaskPrincipal -GroupId 'BUILTIN\Users' -RunLevel Limited
 
     Register-ScheduledTask -TaskName 'Vinader AutoAuditoria USB' `
-        -Trigger $trig -Action $action -Settings $settings `
-        -User 'BUILTIN\Users' -LogonType Interactive -RunLevel Limited -Force | Out-Null
+        -Trigger $trig -Action $action -Settings $settings -Principal $principal -Force | Out-Null
 
     Write-Host ''
     Write-Host '  [OK] INSTALADO CORRECTAMENTE' -ForegroundColor Green
