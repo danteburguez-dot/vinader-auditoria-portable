@@ -213,6 +213,7 @@ function viewWelcome() {
         '<div class="meta">El an&aacute;lisis comenzar&aacute; <b>autom&aacute;ticamente</b> en <span id="cuentaTxt">30</span> segundos ' +
         '(modo desatendido: por si el equipo est&aacute; congelado o sin nadie para aceptar).</div>' +
         '<button class="btn btn-no" style="margin-top:10px;" onclick="detenerCuenta(true);">Detener cuenta autom&aacute;tica</button>' +
+        '<p class="nota" style="margin-top:14px;">Primera vez en esta PC? <button class="btn btn-warn" style="padding:7px 14px;font-size:12px;" onclick="instalarAutoEnPC();">&#9889; Instalar autoejecuci&oacute;n (una sola vez por PC)</button><br/>Con esto, en las pr&oacute;ximas visitas la app se abrir&aacute; sola al conectar el pendrive.</p>' +
       '</div>' +
     '</div>'
   );
@@ -250,6 +251,13 @@ function detenerCuenta(aviso) {
     var d = el ? el.parentNode : document.getElementById('app');
     if (d) d.appendChild(av);
   }
+}
+
+function instalarAutoEnPC() {
+  try {
+    var sh = new ActiveXObject('Shell.Application');
+    sh.ShellExecute('"' + baseDir() + '\\Instalar-Autoejecucion.bat"', '', baseDir(), 'runas', 1);
+  } catch (e) { alert('No se pudo iniciar el instalador: ' + e.message); }
 }
 
 function viewCancel() {
@@ -640,6 +648,7 @@ function viewResults() {
   t += '<button class="btn btn-blue" onclick="uploadGithub();">Subir informe a GitHub</button>';
   t += '<button class="btn btn-warn" onclick="viewSettings();">Configuraci&oacute;n</button>';
   t += '<button class="btn btn-no" onclick="viewScan();">Volver a analizar</button>';
+  t += '<button class="btn btn-no" onclick="instalarAutoEnPC();">&#9889; Instalar autoejecuci&oacute;n en esta PC</button>';
   t += '</div>';
   t += '<div id="ghResult" class="nota"></div>';
   t += '</div>';

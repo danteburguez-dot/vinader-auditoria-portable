@@ -74,6 +74,11 @@ profesional para tus clientes:
 - "Desinstalar-Autoejecucion.bat" (admin) la quita.
 - "autorun.inf" incluido por si la PC tiene Windows XP o una
   politica que permite autorun; en Windows moderno no hace nada.
+- NO NECESITAS CARGAR CON NADA MAS: dentro de la propia app hay
+  un boton "Instalar autoejecucion en esta PC" (aparece en el
+  panel de bienvenida y en el de resultados). Al pulsarlo pide
+  permiso de administrador (UAC) y deja la PC configurada para
+  que las proximas visitas sean 100% automaticas.
 
 IMPORTANTE: si la PC esta COMPLETAMENTE congelada (Windows deja
 de responder a nivel de sistema), NINGUN programa puede
