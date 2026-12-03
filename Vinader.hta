@@ -71,7 +71,7 @@
 // ============================================================
 
 var CFG_FILE = 'vinader_config.json';
-var CFG = { ghOwner:'', ghRepo:'', ghToken:'', ghBranch:'main', ghFolder:'informes', tecnico:'' };
+var CFG = { ghOwner:'', ghRepo:'', ghToken:'', ghBranch:'main', ghFolder:'informes', tecnico:'', auto:'1' };
 var REP = null; // resultado del ultimo analisis
 var ERRORES = []; // registro detallado de errores del proceso
 
@@ -169,7 +169,7 @@ function loadCfg() {
     var p = baseDir() + '\\' + CFG_FILE;
     if (fso().FileExists(p)) {
       var t = fso().OpenTextFile(p, 1).ReadAll();
-      var re = /"(ghOwner|ghRepo|ghToken|ghBranch|ghFolder|tecnico)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+      var re = /"(ghOwner|ghRepo|ghToken|ghBranch|ghFolder|tecnico|auto)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
       var m;
       while ((m = re.exec(t)) !== null) {
         CFG[m[1]] = m[2].replace(/\\"/g, '"').replace(/\\\\/g, '\\').replace(/\\r/g, '\r').replace(/\\n/g, '\n');
@@ -179,7 +179,7 @@ function loadCfg() {
 }
 
 function saveCfg() {
-  var keys = ['ghOwner','ghRepo','ghToken','ghBranch','ghFolder','tecnico'];
+  var keys = ['ghOwner','ghRepo','ghToken','ghBranch','ghFolder','tecnico','auto'];
   var s = '{';
   for (var i = 0; i < keys.length; i++) {
     if (i) s += ',';
@@ -283,6 +283,9 @@ function viewSettings(msg, msgCls) {
   t += '<input type="text" id="f_branch" value="' + esc(CFG.ghBranch) + '" />';
   t += '<label class="field">Carpeta destino dentro del repositorio</label>';
   t += '<input type="text" id="f_folder" value="' + esc(CFG.ghFolder) + '" />';
+  t += '<h2>Modo 100% autom&aacute;tico</h2>';
+  t += '<input type="checkbox" id="f_auto"' + (CFG.auto !== '0' ? ' checked' : '') + ' /> ';
+  t += '<span class="meta">Al terminar el an&aacute;lisis, generar el Word autom&aacute;ticamente en la memoria USB y subirlo a GitHub (si est&aacute; configurado), sin pulsar ning&uacute;n bot&oacute;n.</span>';
   t += '<p class="nota">El token se guarda sin cifrar en la memoria USB. No lo compartas ni subas este archivo a un repositorio p&uacute;blico.</p>';
   t += '<button class="btn btn-ok" onclick="saveSettings();">Guardar configuraci&oacute;n</button>';
   t += '<button class="btn btn-no" onclick="backFromSettings();">Volver</button>';
@@ -297,6 +300,7 @@ function saveSettings() {
   CFG.ghToken  = document.getElementById('f_token').value.replace(/^\s+|\s+$/g, '');
   CFG.ghBranch = document.getElementById('f_branch').value.replace(/^\s+|\s+$/g, '') || 'main';
   CFG.ghFolder = document.getElementById('f_folder').value.replace(/^\s+|\s+$/g, '') || 'informes';
+  CFG.auto = document.getElementById('f_auto').checked ? '1' : '0';
   try { saveCfg(); viewSettings('Configuraci&oacute;n guardada en la memoria USB.', 'okmsg'); }
   catch (e) { viewSettings('No se pudo guardar: ' + esc(e.message), 'errmsg'); }
 }
@@ -315,7 +319,17 @@ function doScan() {
     logErr('Analisis general', (eScan && eScan.message) ? eScan.message : String(eScan));
     REP = { items: [], meta: {}, fecha: new Date(), lastFile: '' };
     viewResults();
+    programarAuto();
   }
+}
+
+function programarAuto() {
+  if (CFG.auto === '0') return;
+  setTimeout(function() {
+    if (!REP) return;
+    generarWord(true);
+    if (CFG.ghOwner && CFG.ghRepo && CFG.ghToken) uploadGithub();
+  }, 2000);
 }
 
 function doScanCore() {
@@ -521,6 +535,7 @@ function doScanCore() {
 
   REP = { items: items, meta: meta, fecha: new Date(), lastFile: '' };
   viewResults();
+  programarAuto();
 }
 
 function worstStatus(items) {
@@ -769,7 +784,7 @@ function sanitizeName(s) {
   return s || 'Equipo';
 }
 
-function generarWord() {
+function generarWord(silencioso) {
   if (!REP) { alert('Primero realiza el analisis.'); return; }
   var f = REP.fecha;
   // nombre del word: fecha y hora exacta de la copia
@@ -804,7 +819,7 @@ function generarWord() {
     } catch (e3) { logErr('Copia al Escritorio', (e3 && e3.message) ? e3.message : String(e3)); }
   }
   try { new ActiveXObject('WScript.Shell').Run('"' + path + '"'); } catch (e4) {}
-  alert('Informe generado:\n' + path + (el && el.checked ? '\n(Copia guardada tambien en el Escritorio)' : ''));
+  if (!silencioso) alert('Informe generado:\n' + path + (el && el.checked ? '\n(Copia guardada tambien en el Escritorio)' : ''));
 }
 
 // ---------------- subida a GitHub ----------------

@@ -81,6 +81,15 @@ ejecutarse, ni automatico ni manual. Este sistema cubre el caso
 de PC que funciona pero esta desatendida/lenta: abre solo y
 escanea solo.
 
+MODO 100% AUTOMATICO
+--------------------
+Activado por defecto (se cambia en "Configuracion"): al terminar
+el analisis la app SOLO, sin que nadie toque nada:
+  1. Genera el Word en  Informes\<Modelo (S/N)>\<fecha_hora>.doc
+  2. Lo sube a GitHub si estan configurados usuario, repo y token.
+El tecnico no necesita pulsar ningun boton. Si prefiere hacerlo
+paso a paso, desactive la casilla en Configuracion.
+
 REGISTRO DE ERRORES
 -------------------
 Todo error que ocurra durante el proceso queda registrado con:
