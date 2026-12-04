@@ -598,7 +598,7 @@ exit /b
 ::HTALINE::    var nombreG = String(g.Name || '');
 ::HTALINE::    var integrada = /intel|iris|uhd|radeon\(tm\)|vega/i.test(nombreG);
 ::HTALINE::    var vramTxt = 'VRAM aprox ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?');
-::HTALINE::    if (integrada) vramTxt = 'GPU integrada: usa memoria del sistema (compartida) ? Reserva reportada: ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?');
+::HTALINE::    if (integrada) vramTxt = 'GPU integrada: usa memoria del sistema (compartida) &middot; Reserva reportada: ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?');
 ::HTALINE::    var det = vramTxt + ' &middot; Driver ' + (g.DriverVersion || '&mdash;');
 ::HTALINE::    if (g.CurrentHorizontalResolution > 0) {
 ::HTALINE::      det += ' &middot; Resoluci&oacute;n: ' + g.CurrentHorizontalResolution + 'x' + g.CurrentVerticalResolution;

@@ -563,7 +563,7 @@ function doScanCore() {
     var nombreG = String(g.Name || '');
     var integrada = /intel|iris|uhd|radeon\(tm\)|vega/i.test(nombreG);
     var vramTxt = 'VRAM aprox ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?');
-    if (integrada) vramTxt = 'GPU integrada: usa memoria del sistema (compartida) · Reserva reportada: ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?');
+    if (integrada) vramTxt = 'GPU integrada: usa memoria del sistema (compartida) &middot; Reserva reportada: ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?');
     var det = vramTxt + ' &middot; Driver ' + (g.DriverVersion || '&mdash;');
     if (g.CurrentHorizontalResolution > 0) {
       det += ' &middot; Resoluci&oacute;n: ' + g.CurrentHorizontalResolution + 'x' + g.CurrentVerticalResolution;
