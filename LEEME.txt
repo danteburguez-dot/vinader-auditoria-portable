@@ -31,11 +31,10 @@ COMO SE USA
      con el historial completo del equipo.
      (Opcionalmente una copia en el Escritorio del cliente
      marcando la casilla).
-   - "Subir informe a GitHub": sube el .doc al repositorio
-     configurado (carpeta "informes" por defecto).
-   - "Configuracion": datos de GitHub y nombre del tecnico
-     (se guardan en "vinader_config.json" en el pendrive).
+   - "Configuracion": nombre del tecnico y modo 100% automatico
+     (se guarda en "vinader_config.json" en el pendrive).
    - "Volver a analizar": repite el escaneo.
+   - "Instalar autoejecucion en esta PC": atajo del instalador.
 
 QUE ANALIZA
 -----------
@@ -91,7 +90,6 @@ MODO 100% AUTOMATICO
 Activado por defecto (se cambia en "Configuracion"): al terminar
 el analisis la app SOLO, sin que nadie toque nada:
   1. Genera el Word en  Informes\<Modelo (S/N)>\<fecha_hora>.doc
-  2. Lo sube a GitHub si estan configurados usuario, repo y token.
 El tecnico no necesita pulsar ningun boton. Si prefiere hacerlo
 paso a paso, desactive la casilla en Configuracion.
 
@@ -100,7 +98,7 @@ REGISTRO DE ERRORES
 Todo error que ocurra durante el proceso queda registrado con:
 - Hora exacta
 - Modulo/proceso donde ocurrio (lectura WMI, guardar informe,
-  subir a GitHub, carpeta, etc.)
+  carpeta, etc.)
 - Descripcion tecnica completa del error
 Se muestra en el panel y SIEMPRE va al final del informe Word,
 en la seccion "Registro de errores del analisis". Si no hubo
@@ -109,17 +107,7 @@ ningun error, el informe lo indica.
 REQUISITOS EN LA PC DEL CLIENTE
 -------------------------------
 - Windows 7/8/10/11 (mshta viene incluido en Windows).
-- No requiere instalacion, internet solo para subir a GitHub.
-
-SEGURIDAD / TOKEN DE GITHUB
----------------------------
-- En Configuracion se pega un Personal Access Token (PAT) con
-  permiso de escritura en el repo. Se guarda SIN CIFRAR en
-  vinader_config.json dentro del pendrive: no perder el pendrive
-  y no subir ese archivo a un repo publico.
-- Como crear el token: GitHub -> Settings -> Developer settings ->
-  Personal access tokens -> Generate new token (classic) ->
-  marcar solo "repo" o "contents: read and write".
+- No requiere instalacion ni internet: todo es local.
 
 LIMITACIONES CONOCIDAS
 ----------------------

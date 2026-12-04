@@ -71,7 +71,7 @@
 // ============================================================
 
 var CFG_FILE = 'vinader_config.json';
-var CFG = { ghOwner:'', ghRepo:'', ghToken:'', ghBranch:'main', ghFolder:'informes', tecnico:'', auto:'1' };
+var CFG = { tecnico:'', auto:'1' };
 var REP = null; // resultado del ultimo analisis
 var ERRORES = []; // registro detallado de errores del proceso
 var DBG = [];
@@ -184,7 +184,7 @@ function loadCfg() {
     var p = baseDir() + '\\' + CFG_FILE;
     if (fso().FileExists(p)) {
       var t = fso().OpenTextFile(p, 1).ReadAll();
-      var re = /"(ghOwner|ghRepo|ghToken|ghBranch|ghFolder|tecnico|auto)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+      var re = /"(tecnico|auto)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
       var m;
       while ((m = re.exec(t)) !== null) {
         CFG[m[1]] = m[2].replace(/\\"/g, '"').replace(/\\\\/g, '\\').replace(/\\r/g, '\r').replace(/\\n/g, '\n');
@@ -194,7 +194,7 @@ function loadCfg() {
 }
 
 function saveCfg() {
-  var keys = ['ghOwner','ghRepo','ghToken','ghBranch','ghFolder','tecnico','auto'];
+  var keys = ['tecnico','auto'];
   var s = '{';
   for (var i = 0; i < keys.length; i++) {
     if (i) s += ',';
@@ -240,7 +240,7 @@ function viewWelcome() {
     (esNavegador() ? '<p class="crit" style="margin-top:0;">&#9679; Est&aacute;s en el NAVEGADOR: cierra esta ventana y usa VINADER.bat del pendrive (la app de verdad).<\/p>' : '') +
         '<p class="big" style="margin-top:0;">Esta memoria USB desea <b>analizar los componentes<\/b> de este equipo (PC, laptop o all-in-one).<\/p>' +
         '<p>Se leer&aacute;: procesador, memoria RAM, discos y su estado de salud, bater&iacute;a, placa base, BIOS, tarjetas de video, unidades y sistema operativo.<\/p>' +
-        '<p class="meta">&bull; No se instala nada en el equipo.<br/>&bull; Solo se lee informaci&oacute;n, no se modifica el sistema.<br/>&bull; El informe se guarda en la propia memoria USB y puede subirse a GitHub.<\/p>' +
+        '<p class="meta">&bull; No se instala nada en el equipo.<br/>&bull; Solo se lee informaci&oacute;n, no se modifica el sistema.<br/>&bull; El informe se guarda en la propia memoria USB, en la carpeta del equipo.<\/p>' +
         '<p style="margin-top:20px;">&iquest;Permitir el an&aacute;lisis?<\/p>' +
         '<button class="btn btn-ok" onclick="viewScan();">S&iacute;, analizar este equipo<\/button>' +
         '<button class="btn btn-no" onclick="viewCancel();">No permitir<\/button>' +
@@ -315,21 +315,9 @@ function viewSettings(msg, msgCls) {
   t += '<h2>Informe<\/h2>';
   t += '<label class="field">Nombre del t&eacute;cnico (aparece en el informe)<\/label>';
   t += '<input type="text" id="f_tecnico" value="' + esc(CFG.tecnico) + '" />';
-  t += '<h2>Subida a GitHub<\/h2>';
-  t += '<label class="field">Usuario u organizaci&oacute;n de GitHub<\/label>';
-  t += '<input type="text" id="f_owner" value="' + esc(CFG.ghOwner) + '" />';
-  t += '<label class="field">Repositorio<\/label>';
-  t += '<input type="text" id="f_repo" value="' + esc(CFG.ghRepo) + '" />';
-  t += '<label class="field">Token de acceso personal (PAT) &mdash; permiso "contents: read &amp; write"<\/label>';
-  t += '<input type="password" id="f_token" value="' + esc(CFG.ghToken) + '" />';
-  t += '<label class="field">Rama<\/label>';
-  t += '<input type="text" id="f_branch" value="' + esc(CFG.ghBranch) + '" />';
-  t += '<label class="field">Carpeta destino dentro del repositorio<\/label>';
-  t += '<input type="text" id="f_folder" value="' + esc(CFG.ghFolder) + '" />';
   t += '<h2>Modo 100% autom&aacute;tico<\/h2>';
   t += '<input type="checkbox" id="f_auto"' + (CFG.auto !== '0' ? ' checked' : '') + ' /> ';
-  t += '<span class="meta">Al terminar el an&aacute;lisis, generar el Word autom&aacute;ticamente en la memoria USB y subirlo a GitHub (si est&aacute; configurado), sin pulsar ning&uacute;n bot&oacute;n.<\/span>';
-  t += '<p class="nota">El token se guarda sin cifrar en la memoria USB. No lo compartas ni subas este archivo a un repositorio p&uacute;blico.<\/p>';
+  t += '<span class="meta">Al terminar el an&aacute;lisis, generar el Word autom&aacute;ticamente en la memoria USB, sin pulsar ning&uacute;n bot&oacute;n.<\/span>';
   t += '<button class="btn btn-ok" onclick="saveSettings();">Guardar configuraci&oacute;n<\/button>';
   t += '<button class="btn btn-no" onclick="backFromSettings();">Volver<\/button>';
   t += '<\/div>';
@@ -338,11 +326,6 @@ function viewSettings(msg, msgCls) {
 
 function saveSettings() {
   CFG.tecnico  = document.getElementById('f_tecnico').value;
-  CFG.ghOwner  = document.getElementById('f_owner').value.replace(/^\s+|\s+$/g, '');
-  CFG.ghRepo   = document.getElementById('f_repo').value.replace(/^\s+|\s+$/g, '');
-  CFG.ghToken  = document.getElementById('f_token').value.replace(/^\s+|\s+$/g, '');
-  CFG.ghBranch = document.getElementById('f_branch').value.replace(/^\s+|\s+$/g, '') || 'main';
-  CFG.ghFolder = document.getElementById('f_folder').value.replace(/^\s+|\s+$/g, '') || 'informes';
   CFG.auto = document.getElementById('f_auto').checked ? '1' : '0';
   try { saveCfg(); viewSettings('Configuraci&oacute;n guardada en la memoria USB.', 'okmsg'); }
   catch (e) { viewSettings('No se pudo guardar: ' + esc(e.message), 'errmsg'); }
@@ -374,7 +357,6 @@ function programarAuto() {
   setTimeout(function() {
     if (!REP) return;
     generarWord(true);
-    if (CFG.ghOwner && CFG.ghRepo && CFG.ghToken) uploadGithub();
   }, 2000);
 }
 
@@ -765,12 +747,10 @@ function viewResults() {
   t += '<input type="checkbox" id="alsoDesktop" /> <span class="meta">Guardar copia en el Escritorio de este equipo<\/span>';
   t += '<div style="margin-top:14px;">';
   t += '<button class="btn btn-ok" onclick="generarWord();">Generar informe Word<\/button>';
-  t += '<button class="btn btn-blue" onclick="uploadGithub();">Subir informe a GitHub<\/button>';
   t += '<button class="btn btn-warn" onclick="viewSettings();">Configuraci&oacute;n<\/button>';
   t += '<button class="btn btn-no" onclick="viewScan();">Volver a analizar<\/button>';
   t += '<button class="btn btn-no" onclick="instalarAutoEnPC();">&#9889; Instalar autoejecuci&oacute;n en esta PC<\/button>';
   t += '<\/div>';
-  t += '<div id="ghResult" class="nota"><\/div>';
   t += '<\/div>';
 
   show(t);
@@ -956,101 +936,6 @@ function generarWord(silencioso) {
   if (!silencioso) alert('Informe generado:\n' + path + (el && el.checked ? '\n(Copia guardada tambien en el Escritorio)' : ''));
 }
 
-// ---------------- subida a GitHub ----------------
-
-var B64C = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-function b64utf8(s) {
-  var bytes = [], i, c;
-  for (i = 0; i < s.length; i++) {
-    c = s.charCodeAt(i);
-    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length) {
-      var c2 = s.charCodeAt(i + 1);
-      if (c2 >= 0xDC00 && c2 <= 0xDFFF) { c = 0x10000 + ((c - 0xD800) << 10) + (c2 - 0xDC00); i++; }
-    }
-    if (c < 0x80) bytes.push(c);
-    else if (c < 0x800) bytes.push(0xC0 | (c >> 6), 0x80 | (c & 63));
-    else if (c < 0x10000) bytes.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-    else bytes.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-  }
-  var out = '', n = bytes.length;
-  for (i = 0; i < n; i += 3) {
-    var b1 = bytes[i], b2 = (i+1 < n) ? bytes[i+1] : -1, b3 = (i+2 < n) ? bytes[i+2] : -1;
-    out += B64C.charAt(b1 >> 2) +
-           B64C.charAt(((b1 & 3) << 4) | ((b2 < 0 ? 0 : b2) >> 4)) +
-           (b2 < 0 ? '=' : B64C.charAt(((b2 & 15) << 2) | ((b3 < 0 ? 0 : b3) >> 6))) +
-           (b3 < 0 ? '=' : B64C.charAt(b3 & 63));
-  }
-  return out;
-}
-
-function ghApi(method, url, token, body) {
-  var http = new ActiveXObject('MSXML2.ServerXMLHTTP.6.0');
-  http.open(method, url, false);
-  http.setRequestHeader('User-Agent', 'VinaderComputacion-Portable');
-  http.setRequestHeader('Accept', 'application/vnd.github+json');
-  if (token) http.setRequestHeader('Authorization', 'token ' + token);
-  if (body) http.setRequestHeader('Content-Type', 'application/json');
-  http.send(body || '');
-  return http;
-}
-
-function uploadGithub() {
-  var out = document.getElementById('ghResult');
-  function say(msg, cls) { if (out) out.innerHTML = '<span class="' + cls + '">' + msg + '<\/span>'; }
-  if (!REP || !REP.lastFile) { alert('Primero genera el informe Word.'); return; }
-  if (!CFG.ghOwner || !CFG.ghRepo || !CFG.ghToken) {
-    viewSettings('Para subir informes a GitHub completa usuario, repositorio y token en la configuraci&oacute;n.', 'warn');
-    return;
-  }
-  say('Subiendo informe a GitHub...', 'spinner');
-  var fname = fso().GetFileName(REP.lastFile);
-  var folder = String(CFG.ghFolder || 'informes').replace(/^\/+|\/+$/g, '');
-  var path = (folder ? folder + '/' : '') + fname;
-  var url = 'https://api.github.com/repos/' + CFG.ghOwner + '/' + CFG.ghRepo + '/contents/' +
-            encodeURIComponent(path).replace(/%2F/g, '/');
-  var body = '{"message":' + jstr('Informe automatico: ' + fname) +
-             ',"content":"' + b64utf8(wordHtml()) + '"' +
-             (CFG.ghBranch ? ',"branch":' + jstr(CFG.ghBranch) : '') + '}';
-  var resp;
-  try { resp = ghApi('PUT', url, CFG.ghToken, body); }
-  catch (e) {
-    logErr('Subir a GitHub (conexion)', (e && e.message) ? e.message : String(e));
-    say('Error de conexion: ' + esc(e.message), 'errmsg');
-    return;
-  }
-
-  if (resp.status === 200 || resp.status === 201) {
-    say('<span class="okmsg">Informe subido correctamente a ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').<\/span>', 'okmsg');
-    return;
-  }
-  if (resp.status === 422) {
-    // ya existe: obtener sha y reemplazar
-    try {
-      var get = ghApi('GET', url, CFG.ghToken, '');
-      var sha = (String(get.responseText).match(/"sha"\s*:\s*"([0-9a-f]+)"/) || [])[1];
-      if (sha) {
-        body = '{"message":' + jstr('Actualiza informe: ' + fname) +
-               ',"content":"' + b64utf8(wordHtml()) + '"' +
-               ',"sha":"' + sha + '"' +
-               (CFG.ghBranch ? ',"branch":' + jstr(CFG.ghBranch) : '') + '}';
-        var resp2 = ghApi('PUT', url, CFG.ghToken, body);
-        if (resp2.status === 200 || resp2.status === 201) {
-          say('<span class="okmsg">Informe actualizado correctamente en ' + esc(CFG.ghOwner + '/' + CFG.ghRepo) + ' (' + esc(path) + ').<\/span>', 'okmsg');
-          return;
-        }
-        say('GitHub respondi&oacute; ' + resp2.status + ': ' + esc(resp2.responseText), 'errmsg');
-        return;
-      }
-    } catch (e2) { logErr('Subir a GitHub (obtener sha para reemplazar)', (e2 && e2.message) ? e2.message : String(e2)); }
-    logErr('Subir a GitHub (HTTP 422 conflicto)', String(resp.responseText).substring(0, 300));
-    say('GitHub respondi&oacute; 422 (conflicto). ' + esc(String(resp.responseText).substring(0, 200)), 'errmsg');
-    return;
-  }
-  logErr('Subir a GitHub (HTTP ' + resp.status + ')', String(resp.responseText).substring(0, 300));
-  say('GitHub respondi&oacute; ' + resp.status + ': ' + esc(String(resp.responseText).substring(0, 300)), 'errmsg');
-}
-
 // ---------------- inicio ----------------
 
 var __iniciado = false;
@@ -1074,4 +959,5 @@ iniciarTodo();
 </script>
 </body>
 </html>
+
 
