@@ -952,7 +952,7 @@ function generarWord(silencioso) {
       saveText(d + '\\' + fname, wordHtml());
     } catch (e3) { logErr('Copia al Escritorio', (e3 && e3.message) ? e3.message : String(e3)); }
   }
-  try { new ActiveXObject('WScript.Shell').Run('"' + path + '"'); } catch (e4) {}
+  dbgLog('Word guardado: ' + fname);
   if (!silencioso) alert('Informe generado:\n' + path + (el && el.checked ? '\n(Copia guardada tambien en el Escritorio)' : ''));
 }
 
