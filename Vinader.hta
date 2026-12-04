@@ -437,6 +437,11 @@ function doScanCore() {
     if (cc !== '?' && cc !== sp) det += ' (configurada a ' + cc + ' MHz)';
     var fabRam = tr(r.Manufacturer);
     if (!fabRam || /unknown/i.test(fabRam)) fabRam = '&mdash;';
+    if (ramCount === 1) { meta.ramTipo = tipo; meta.ramFF = ff; meta.ramSp = sp; }
+    if (fabRam !== '&mdash;') {
+      if (!meta.ramFabVistos) { meta.ramFabVistos = {}; meta.ramFabs = []; }
+      if (!meta.ramFabVistos[fabRam]) { meta.ramFabVistos[fabRam] = 1; meta.ramFabs.push(fabRam); }
+    }
     det += ' &middot; Fabricante: ' + fabRam;
     det += ' &middot; N&ordm; parte: ' + (tr(r.PartNumber) || '&mdash;');
     var volt = '';
@@ -445,6 +450,10 @@ function doScanCore() {
          (r.DeviceLocator || ('M&oacute;dulo ' + ramCount)) + (r.BankLabel ? ' [' + r.BankLabel + ']' : ''),
          det, 'OK', 'S/N: ' + (tr(r.SerialNumber) || '&mdash;') + volt, 100);
   });
+  if (meta.ramTipo) {
+    meta.ramResumen = meta.ramTipo + (meta.ramFF ? ' ' + meta.ramFF : '') + ' &middot; ' + meta.ramSp + ' MHz';
+    if (meta.ramFabs && meta.ramFabs.length) meta.ramResumen += ' &middot; ' + meta.ramFabs.join(' / ');
+  }
   each('root\\cimv2', 'SELECT * FROM Win32_PhysicalMemoryArray', function(a) {
     var det = 'Ocupadas ' + ramCount + ' de ' + (a.MemoryDevices !== null ? a.MemoryDevices : '?') + ' ranuras';
     var mx = parseFloat(a.MaxCapacityEx || a.MaxCapacity);
@@ -471,6 +480,11 @@ function doScanCore() {
   each('root\\cimv2', 'SELECT * FROM Win32_DiskDrive', function(d) {
     var est = (String(d.Status) === 'OK') ? 'OK' : 'CRITICO';
     var p = fisicoDe(parseInt(d.Index, 10));
+    if (!meta.discoResumen) {
+      meta.discoResumen = esc(tr(d.Model));
+      meta.discoTam = fmtGB(d.Size);
+      meta.discoTipo = d.InterfaceType || '';
+    }
     var det = fmtGB(d.Size);
     det += ' &middot; Interfaz: ' + (d.InterfaceType || '&mdash;');
     if (tr(d.FirmwareRevision) !== '') det += ' &middot; Firmware: ' + esc(tr(d.FirmwareRevision));
@@ -480,6 +494,9 @@ function doScanCore() {
       var mt = parseInt(p.MediaType, 10);
       var tipo = (mt === 4) ? 'SSD' : (mt === 3 ? 'HDD (magnetico)' : (mt === 5 ? 'SCM' : 'no reportado'));
       var bt = DISK_BUS[String(p.BusType)] || ('Bus ' + p.BusType);
+      if (meta.discoTipo === d.InterfaceType || '') {
+        meta.discoTipo = (tipo ? tipo + ' ' : '') + bt;
+      }
       det += ' &middot; Tipo: ' + tipo + ' &middot; Bus: ' + bt;
       var hs = parseInt(p.HealthStatus, 10);
       if (hs === 1) { est = 'ATENCION'; sal = 60; }
@@ -688,8 +705,9 @@ function viewResults() {
   t += '<b>Salud general del sistema:<\/b> <b class="' + (worst === 'CRITICO' ? 'crit' : (worst === 'ATENCION' ? 'warn' : 'ok')) + '">' + (__salG !== null ? __salG + '%' : '&mdash;') + '<\/b> &nbsp;|&nbsp; ';
   t += '<b>Equipo:<\/b> ' + esc(meta.equipo) + ' &nbsp;|&nbsp; <b>Modelo:<\/b> ' + esc(meta.fab) +
        ' &nbsp;|&nbsp; <b>Usuario:<\/b> ' + esc(meta.usuario) + '<br/>';
-  t += '<b>Sistema:<\/b> ' + esc(meta.os) + ' (' + esc(meta.osVer) + ') &nbsp;|&nbsp; <b>RAM total:<\/b> ' + meta.ramTotal +
-       ' &nbsp;|&nbsp; <b>SO instalado:<\/b> ' + esc(meta.install) + ' &nbsp;|&nbsp; <b>Encendido desde:<\/b> ' + esc(meta.boot) + ' (' + uptimeTxt() + ')<br/>';
+  t += '<b>Sistema:<\/b> ' + esc(meta.os) + ' (' + esc(meta.osVer) + ') &nbsp;|&nbsp; <b>RAM:<\/b> ' + meta.ramTotal + (meta.ramResumen ? ' ' + meta.ramResumen : '') +
+       ' &nbsp;|&nbsp; <b>Almacenamiento:<\/b> ' + (meta.discoTam || '?') + ' ' + (meta.discoTipo || '') + (meta.discoResumen ? ' &mdash; ' + meta.discoResumen : '') + '<br/>';
+  t += '<b>SO instalado:<\/b> ' + esc(meta.install) + ' &nbsp;|&nbsp; <b>Encendido desde:<\/b> ' + esc(meta.boot) + ' (' + uptimeTxt() + ')<br/>';
   t += '<b>Fecha del an&aacute;lisis:<\/b> ' + REP.fecha.toLocaleString();
   t += '<\/div>';
 
@@ -828,7 +846,8 @@ function wordHtml() {
   h += '<tr><td><b>Equipo:<\/b><\/td><td>' + esc(meta.equipo) + '<\/td><td><b>Fecha del an&aacute;lisis:<\/b><\/td><td>' + f.toLocaleString() + '<\/td><\/tr>';
   h += '<tr><td><b>Fabricante / Modelo:<\/b><\/td><td>' + esc(meta.fab) + '<\/td><td><b>Sistema operativo:<\/b><\/td><td>' + esc(meta.os) + ' (' + esc(meta.osVer) + ')<\/td><\/tr>';
   h += '<tr><td><b>Usuario:<\/b><\/td><td>' + esc(meta.usuario) + '<\/td><td><b>SO instalado el:<\/b><\/td><td>' + esc(meta.install) + '<\/td><\/tr>';
-  h += '<tr><td><b>Memoria RAM total:<\/b><\/td><td>' + meta.ramTotal + '<\/td><td><b>Encendido desde:<\/b><\/td><td>' + esc(meta.boot) + ' (' + uptimeTxt() + ')<\/td><\/tr>';
+  h += '<tr><td><b>Memoria RAM:<\/b><\/td><td>' + meta.ramTotal + (meta.ramResumen ? ' ' + meta.ramResumen : '') + '<\/td><td><b>Encendido desde:<\/b><\/td><td>' + esc(meta.boot) + ' (' + uptimeTxt() + ')<\/td><\/tr>';
+  h += '<tr><td><b>Almacenamiento:<\/b><\/td><td>' + (meta.discoTam || '?') + ' ' + (meta.discoTipo || '') + (meta.discoResumen ? ' &mdash; ' + meta.discoResumen : '') + '<\/td><td><b>Sistema:<\/b><\/td><td>' + esc(meta.osVer || '') + '<\/td><\/tr>';
   h += '<tr><td><b>T&eacute;cnico:<\/b><\/td><td>' + esc(tecnico || 'No indicado') + '<\/td><td><b>S/N del equipo:<\/b><\/td><td>' + esc(meta.snEquipo || '&mdash;') + '<\/td><\/tr>';
   h += '<\/table>';
 
@@ -903,7 +922,7 @@ function pendriveRoot() {
   var nombre = d.substring(d.lastIndexOf('\\') + 1);
   if (/^vinader$/i.test(nombre)) {
     var padre = d.substring(0, d.lastIndexOf('\\'));
-    if (padre.length >= 3) return padre;
+    if (padre.length >= 2) return padre;
   }
   return d;
 }
