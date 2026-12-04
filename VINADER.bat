@@ -595,7 +595,11 @@ exit /b
 ::HTALINE::
 ::HTALINE::  // --- Video / Pantalla ---
 ::HTALINE::  each('root\\cimv2', 'SELECT * FROM Win32_VideoController', function(g) {
-::HTALINE::    var det = 'VRAM aprox ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?') + ' &middot; Driver ' + (g.DriverVersion || '&mdash;');
+::HTALINE::    var nombreG = String(g.Name || '');
+::HTALINE::    var integrada = /intel|iris|uhd|radeon\(tm\)|vega/i.test(nombreG);
+::HTALINE::    var vramTxt = 'VRAM aprox ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?');
+::HTALINE::    if (integrada) vramTxt = 'GPU integrada: usa memoria del sistema (compartida) ? Reserva reportada: ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?');
+::HTALINE::    var det = vramTxt + ' &middot; Driver ' + (g.DriverVersion || '&mdash;');
 ::HTALINE::    if (g.CurrentHorizontalResolution > 0) {
 ::HTALINE::      det += ' &middot; Resoluci&oacute;n: ' + g.CurrentHorizontalResolution + 'x' + g.CurrentVerticalResolution;
 ::HTALINE::      if (g.CurrentRefreshRate > 0) det += ' @ ' + g.CurrentRefreshRate + ' Hz';
