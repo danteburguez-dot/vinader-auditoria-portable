@@ -898,6 +898,16 @@ function sanitizeName(s) {
   return s || 'Equipo';
 }
 
+function pendriveRoot() {
+  var d = baseDir();
+  var nombre = d.substring(d.lastIndexOf('\\') + 1);
+  if (/^vinader$/i.test(nombre)) {
+    var padre = d.substring(0, d.lastIndexOf('\\'));
+    if (padre.length >= 3) return padre;
+  }
+  return d;
+}
+
 function generarWord(silencioso) {
   dbgLog('generarWord silencioso=' + silencioso + ' REP=' + (REP ? 'si' : 'no'));
   if (!REP) { alert('Primero realiza el analisis.'); return; }
@@ -912,7 +922,8 @@ function generarWord(silencioso) {
   var carpeta = sanitizeName(modelo);
   var sn = String(REP.meta.snEquipo || '').replace(/^\s+|\s+$/g, '');
   if (sn) carpeta += ' (' + sanitizeName(sn) + ')';
-  var base = baseDir() + '\\Informes';
+  var root = pendriveRoot();
+  var base = root + '\\Informes';
   var dir = base + '\\' + carpeta;
   try {
     if (!fso().FolderExists(base)) fso().CreateFolder(base);
