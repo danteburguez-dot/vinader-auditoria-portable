@@ -506,6 +506,33 @@ exit /b
 ::HTALINE::  meta.ramTotal = fmtGB(ramGB);
 ::HTALINE::
 ::HTALINE::  // --- Discos fisicos ---
+::HTALINE::  // detectar el USB auditor (no se audita a si mismo) y el disco del sistema
+::HTALINE::  var drvApp = baseDir().substring(0, 2);
+::HTALINE::  var discoAppIdx = -1;
+::HTALINE::  var discoSOIdx = -1;
+::HTALINE::  try {
+::HTALINE::    var locW = new ActiveXObject('WbemScripting.SWbemLocator');
+::HTALINE::    var srvW = locW.ConnectServer('.', 'root\\cimv2');
+::HTALINE::    function discoDeUnidad(drv) {
+::HTALINE::      var res = -1;
+::HTALINE::      try {
+::HTALINE::        var parts = new Enumerator(srvW.ExecQuery("ASSOCIATORS OF {Win32_LogicalDisk.DeviceID='" + drv + "'} WHERE AssocClass = Win32_LogicalDiskToPartition"));
+::HTALINE::        while (!parts.atEnd()) {
+::HTALINE::          var pDsk = new Enumerator(srvW.ExecQuery("ASSOCIATORS OF {Win32_DiskPartition.DeviceID='" + parts.item().DeviceID + "'} WHERE AssocClass = Win32_DiskDriveToDiskPartition"));
+::HTALINE::          while (!pDsk.atEnd()) { res = parseInt(pDsk.item().Index, 10); pDsk.moveNext(); }
+::HTALINE::          parts.moveNext();
+::HTALINE::        }
+::HTALINE::      } catch (eAsoc) {}
+::HTALINE::      return res;
+::HTALINE::    }
+::HTALINE::    discoAppIdx = discoDeUnidad(drvApp);
+::HTALINE::    var eSO = new Enumerator(srvW.ExecQuery('SELECT * FROM Win32_OperatingSystem'));
+::HTALINE::    while (!eSO.atEnd()) {
+::HTALINE::      var soDrv = eSO.item().SystemDrive;
+::HTALINE::      if (soDrv) discoSOIdx = discoDeUnidad(String(soDrv));
+::HTALINE::      eSO.moveNext();
+::HTALINE::    }
+::HTALINE::  } catch (eWmi) { discoAppIdx = -1; discoSOIdx = -1; }
 ::HTALINE::  var fisicos = [];
 ::HTALINE::  each('root\\microsoft\\windows\\storage', 'SELECT * FROM MSFT_PhysicalDisk', function(p) { fisicos.push(p); });
 ::HTALINE::  function fisicoDe(idx) {
@@ -513,14 +540,19 @@ exit /b
 ::HTALINE::    return null;
 ::HTALINE::  }
 ::HTALINE::  each('root\\cimv2', 'SELECT * FROM Win32_DiskDrive', function(d) {
+::HTALINE::    if (parseInt(d.Index, 10) === discoAppIdx) return; // el USB auditor no se audita a si mismo
+::HTALINE::    var esSO = (parseInt(d.Index, 10) === discoSOIdx);
 ::HTALINE::    var est = (String(d.Status) === 'OK') ? 'OK' : 'CRITICO';
 ::HTALINE::    var p = fisicoDe(parseInt(d.Index, 10));
-::HTALINE::    if (!meta.discoResumen) {
+::HTALINE::    var primero = !meta.discoResumen;
+::HTALINE::    if (!meta.discoResumen || esSO) {
 ::HTALINE::      meta.discoResumen = esc(tr(d.Model));
 ::HTALINE::      meta.discoTam = fmtGB(d.Size);
 ::HTALINE::      meta.discoTipo = d.InterfaceType || '';
 ::HTALINE::    }
-::HTALINE::    var det = fmtGB(d.Size);
+::HTALINE::    var det = '';
+::HTALINE::    if (esSO) det += 'DISCO DEL SISTEMA OPERATIVO &middot; ';
+::HTALINE::    det += fmtGB(d.Size);
 ::HTALINE::    det += ' &middot; Interfaz: ' + (d.InterfaceType || '&mdash;');
 ::HTALINE::    if (tr(d.FirmwareRevision) !== '') det += ' &middot; Firmware: ' + esc(tr(d.FirmwareRevision));
 ::HTALINE::    if (d.BytesPerSector > 0) det += ' &middot; Sector: ' + d.BytesPerSector + ' B';
@@ -529,7 +561,7 @@ exit /b
 ::HTALINE::      var mt = parseInt(p.MediaType, 10);
 ::HTALINE::      var tipo = (mt === 4) ? 'SSD' : (mt === 3 ? 'HDD (magnetico)' : (mt === 5 ? 'SCM' : 'no reportado'));
 ::HTALINE::      var bt = DISK_BUS[String(p.BusType)] || ('Bus ' + p.BusType);
-::HTALINE::      if (meta.discoTipo === d.InterfaceType || '') {
+::HTALINE::      if (primero || esSO) {
 ::HTALINE::        meta.discoTipo = (tipo ? tipo + ' ' : '') + bt;
 ::HTALINE::      }
 ::HTALINE::      det += ' &middot; Tipo: ' + tipo + ' &middot; Bus: ' + bt;
@@ -547,6 +579,7 @@ exit /b
 ::HTALINE::    }
 ::HTALINE::    if (d.Partitions > 0) det += ' &middot; Particiones: ' + d.Partitions;
 ::HTALINE::    var nota = 'S/N: ' + (tr(d.SerialNumber) || '&mdash;') + ' &middot; Estado SMART: ' + d.Status;
+::HTALINE::    if (esSO) nota = 'DISCO DEL SISTEMA OPERATIVO &middot; ' + nota;
 ::HTALINE::    if (p) nota += ' &middot; Salud: ' + (parseInt(p.HealthStatus,10) === 0 ? 'correcta' : (parseInt(p.HealthStatus,10) === 1 ? 'advertencia' : 'degradada'));
 ::HTALINE::    push('Disco', d.Model || 'Disco', det, est, nota, sal);
 ::HTALINE::  });

@@ -471,6 +471,33 @@ function doScanCore() {
   meta.ramTotal = fmtGB(ramGB);
 
   // --- Discos fisicos ---
+  // detectar el USB auditor (no se audita a si mismo) y el disco del sistema
+  var drvApp = baseDir().substring(0, 2);
+  var discoAppIdx = -1;
+  var discoSOIdx = -1;
+  try {
+    var locW = new ActiveXObject('WbemScripting.SWbemLocator');
+    var srvW = locW.ConnectServer('.', 'root\\cimv2');
+    function discoDeUnidad(drv) {
+      var res = -1;
+      try {
+        var parts = new Enumerator(srvW.ExecQuery("ASSOCIATORS OF {Win32_LogicalDisk.DeviceID='" + drv + "'} WHERE AssocClass = Win32_LogicalDiskToPartition"));
+        while (!parts.atEnd()) {
+          var pDsk = new Enumerator(srvW.ExecQuery("ASSOCIATORS OF {Win32_DiskPartition.DeviceID='" + parts.item().DeviceID + "'} WHERE AssocClass = Win32_DiskDriveToDiskPartition"));
+          while (!pDsk.atEnd()) { res = parseInt(pDsk.item().Index, 10); pDsk.moveNext(); }
+          parts.moveNext();
+        }
+      } catch (eAsoc) {}
+      return res;
+    }
+    discoAppIdx = discoDeUnidad(drvApp);
+    var eSO = new Enumerator(srvW.ExecQuery('SELECT * FROM Win32_OperatingSystem'));
+    while (!eSO.atEnd()) {
+      var soDrv = eSO.item().SystemDrive;
+      if (soDrv) discoSOIdx = discoDeUnidad(String(soDrv));
+      eSO.moveNext();
+    }
+  } catch (eWmi) { discoAppIdx = -1; discoSOIdx = -1; }
   var fisicos = [];
   each('root\\microsoft\\windows\\storage', 'SELECT * FROM MSFT_PhysicalDisk', function(p) { fisicos.push(p); });
   function fisicoDe(idx) {
@@ -478,14 +505,19 @@ function doScanCore() {
     return null;
   }
   each('root\\cimv2', 'SELECT * FROM Win32_DiskDrive', function(d) {
+    if (parseInt(d.Index, 10) === discoAppIdx) return; // el USB auditor no se audita a si mismo
+    var esSO = (parseInt(d.Index, 10) === discoSOIdx);
     var est = (String(d.Status) === 'OK') ? 'OK' : 'CRITICO';
     var p = fisicoDe(parseInt(d.Index, 10));
-    if (!meta.discoResumen) {
+    var primero = !meta.discoResumen;
+    if (!meta.discoResumen || esSO) {
       meta.discoResumen = esc(tr(d.Model));
       meta.discoTam = fmtGB(d.Size);
       meta.discoTipo = d.InterfaceType || '';
     }
-    var det = fmtGB(d.Size);
+    var det = '';
+    if (esSO) det += 'DISCO DEL SISTEMA OPERATIVO &middot; ';
+    det += fmtGB(d.Size);
     det += ' &middot; Interfaz: ' + (d.InterfaceType || '&mdash;');
     if (tr(d.FirmwareRevision) !== '') det += ' &middot; Firmware: ' + esc(tr(d.FirmwareRevision));
     if (d.BytesPerSector > 0) det += ' &middot; Sector: ' + d.BytesPerSector + ' B';
@@ -494,7 +526,7 @@ function doScanCore() {
       var mt = parseInt(p.MediaType, 10);
       var tipo = (mt === 4) ? 'SSD' : (mt === 3 ? 'HDD (magnetico)' : (mt === 5 ? 'SCM' : 'no reportado'));
       var bt = DISK_BUS[String(p.BusType)] || ('Bus ' + p.BusType);
-      if (meta.discoTipo === d.InterfaceType || '') {
+      if (primero || esSO) {
         meta.discoTipo = (tipo ? tipo + ' ' : '') + bt;
       }
       det += ' &middot; Tipo: ' + tipo + ' &middot; Bus: ' + bt;
@@ -512,6 +544,7 @@ function doScanCore() {
     }
     if (d.Partitions > 0) det += ' &middot; Particiones: ' + d.Partitions;
     var nota = 'S/N: ' + (tr(d.SerialNumber) || '&mdash;') + ' &middot; Estado SMART: ' + d.Status;
+    if (esSO) nota = 'DISCO DEL SISTEMA OPERATIVO &middot; ' + nota;
     if (p) nota += ' &middot; Salud: ' + (parseInt(p.HealthStatus,10) === 0 ? 'correcta' : (parseInt(p.HealthStatus,10) === 1 ? 'advertencia' : 'degradada'));
     push('Disco', d.Model || 'Disco', det, est, nota, sal);
   });
