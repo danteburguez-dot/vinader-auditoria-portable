@@ -472,6 +472,11 @@ exit /b
 ::HTALINE::    if (cc !== '?' && cc !== sp) det += ' (configurada a ' + cc + ' MHz)';
 ::HTALINE::    var fabRam = tr(r.Manufacturer);
 ::HTALINE::    if (!fabRam || /unknown/i.test(fabRam)) fabRam = '&mdash;';
+::HTALINE::    if (ramCount === 1) { meta.ramTipo = tipo; meta.ramFF = ff; meta.ramSp = sp; }
+::HTALINE::    if (fabRam !== '&mdash;') {
+::HTALINE::      if (!meta.ramFabVistos) { meta.ramFabVistos = {}; meta.ramFabs = []; }
+::HTALINE::      if (!meta.ramFabVistos[fabRam]) { meta.ramFabVistos[fabRam] = 1; meta.ramFabs.push(fabRam); }
+::HTALINE::    }
 ::HTALINE::    det += ' &middot; Fabricante: ' + fabRam;
 ::HTALINE::    det += ' &middot; N&ordm; parte: ' + (tr(r.PartNumber) || '&mdash;');
 ::HTALINE::    var volt = '';
@@ -480,6 +485,10 @@ exit /b
 ::HTALINE::         (r.DeviceLocator || ('M&oacute;dulo ' + ramCount)) + (r.BankLabel ? ' [' + r.BankLabel + ']' : ''),
 ::HTALINE::         det, 'OK', 'S/N: ' + (tr(r.SerialNumber) || '&mdash;') + volt, 100);
 ::HTALINE::  });
+::HTALINE::  if (meta.ramTipo) {
+::HTALINE::    meta.ramResumen = meta.ramTipo + (meta.ramFF ? ' ' + meta.ramFF : '') + ' &middot; ' + meta.ramSp + ' MHz';
+::HTALINE::    if (meta.ramFabs && meta.ramFabs.length) meta.ramResumen += ' &middot; ' + meta.ramFabs.join(' / ');
+::HTALINE::  }
 ::HTALINE::  each('root\\cimv2', 'SELECT * FROM Win32_PhysicalMemoryArray', function(a) {
 ::HTALINE::    var det = 'Ocupadas ' + ramCount + ' de ' + (a.MemoryDevices !== null ? a.MemoryDevices : '?') + ' ranuras';
 ::HTALINE::    var mx = parseFloat(a.MaxCapacityEx || a.MaxCapacity);
@@ -506,6 +515,11 @@ exit /b
 ::HTALINE::  each('root\\cimv2', 'SELECT * FROM Win32_DiskDrive', function(d) {
 ::HTALINE::    var est = (String(d.Status) === 'OK') ? 'OK' : 'CRITICO';
 ::HTALINE::    var p = fisicoDe(parseInt(d.Index, 10));
+::HTALINE::    if (!meta.discoResumen) {
+::HTALINE::      meta.discoResumen = esc(tr(d.Model));
+::HTALINE::      meta.discoTam = fmtGB(d.Size);
+::HTALINE::      meta.discoTipo = d.InterfaceType || '';
+::HTALINE::    }
 ::HTALINE::    var det = fmtGB(d.Size);
 ::HTALINE::    det += ' &middot; Interfaz: ' + (d.InterfaceType || '&mdash;');
 ::HTALINE::    if (tr(d.FirmwareRevision) !== '') det += ' &middot; Firmware: ' + esc(tr(d.FirmwareRevision));
@@ -515,6 +529,9 @@ exit /b
 ::HTALINE::      var mt = parseInt(p.MediaType, 10);
 ::HTALINE::      var tipo = (mt === 4) ? 'SSD' : (mt === 3 ? 'HDD (magnetico)' : (mt === 5 ? 'SCM' : 'no reportado'));
 ::HTALINE::      var bt = DISK_BUS[String(p.BusType)] || ('Bus ' + p.BusType);
+::HTALINE::      if (meta.discoTipo === d.InterfaceType || '') {
+::HTALINE::        meta.discoTipo = (tipo ? tipo + ' ' : '') + bt;
+::HTALINE::      }
 ::HTALINE::      det += ' &middot; Tipo: ' + tipo + ' &middot; Bus: ' + bt;
 ::HTALINE::      var hs = parseInt(p.HealthStatus, 10);
 ::HTALINE::      if (hs === 1) { est = 'ATENCION'; sal = 60; }
@@ -723,8 +740,9 @@ exit /b
 ::HTALINE::  t += '<b>Salud general del sistema:<\/b> <b class="' + (worst === 'CRITICO' ? 'crit' : (worst === 'ATENCION' ? 'warn' : 'ok')) + '">' + (__salG !== null ? __salG + '%' : '&mdash;') + '<\/b> &nbsp;|&nbsp; ';
 ::HTALINE::  t += '<b>Equipo:<\/b> ' + esc(meta.equipo) + ' &nbsp;|&nbsp; <b>Modelo:<\/b> ' + esc(meta.fab) +
 ::HTALINE::       ' &nbsp;|&nbsp; <b>Usuario:<\/b> ' + esc(meta.usuario) + '<br/>';
-::HTALINE::  t += '<b>Sistema:<\/b> ' + esc(meta.os) + ' (' + esc(meta.osVer) + ') &nbsp;|&nbsp; <b>RAM total:<\/b> ' + meta.ramTotal +
-::HTALINE::       ' &nbsp;|&nbsp; <b>SO instalado:<\/b> ' + esc(meta.install) + ' &nbsp;|&nbsp; <b>Encendido desde:<\/b> ' + esc(meta.boot) + ' (' + uptimeTxt() + ')<br/>';
+::HTALINE::  t += '<b>Sistema:<\/b> ' + esc(meta.os) + ' (' + esc(meta.osVer) + ') &nbsp;|&nbsp; <b>RAM:<\/b> ' + meta.ramTotal + (meta.ramResumen ? ' ' + meta.ramResumen : '') +
+::HTALINE::       ' &nbsp;|&nbsp; <b>Almacenamiento:<\/b> ' + (meta.discoTam || '?') + ' ' + (meta.discoTipo || '') + (meta.discoResumen ? ' &mdash; ' + meta.discoResumen : '') + '<br/>';
+::HTALINE::  t += '<b>SO instalado:<\/b> ' + esc(meta.install) + ' &nbsp;|&nbsp; <b>Encendido desde:<\/b> ' + esc(meta.boot) + ' (' + uptimeTxt() + ')<br/>';
 ::HTALINE::  t += '<b>Fecha del an&aacute;lisis:<\/b> ' + REP.fecha.toLocaleString();
 ::HTALINE::  t += '<\/div>';
 ::HTALINE::
@@ -863,7 +881,8 @@ exit /b
 ::HTALINE::  h += '<tr><td><b>Equipo:<\/b><\/td><td>' + esc(meta.equipo) + '<\/td><td><b>Fecha del an&aacute;lisis:<\/b><\/td><td>' + f.toLocaleString() + '<\/td><\/tr>';
 ::HTALINE::  h += '<tr><td><b>Fabricante / Modelo:<\/b><\/td><td>' + esc(meta.fab) + '<\/td><td><b>Sistema operativo:<\/b><\/td><td>' + esc(meta.os) + ' (' + esc(meta.osVer) + ')<\/td><\/tr>';
 ::HTALINE::  h += '<tr><td><b>Usuario:<\/b><\/td><td>' + esc(meta.usuario) + '<\/td><td><b>SO instalado el:<\/b><\/td><td>' + esc(meta.install) + '<\/td><\/tr>';
-::HTALINE::  h += '<tr><td><b>Memoria RAM total:<\/b><\/td><td>' + meta.ramTotal + '<\/td><td><b>Encendido desde:<\/b><\/td><td>' + esc(meta.boot) + ' (' + uptimeTxt() + ')<\/td><\/tr>';
+::HTALINE::  h += '<tr><td><b>Memoria RAM:<\/b><\/td><td>' + meta.ramTotal + (meta.ramResumen ? ' ' + meta.ramResumen : '') + '<\/td><td><b>Encendido desde:<\/b><\/td><td>' + esc(meta.boot) + ' (' + uptimeTxt() + ')<\/td><\/tr>';
+::HTALINE::  h += '<tr><td><b>Almacenamiento:<\/b><\/td><td>' + (meta.discoTam || '?') + ' ' + (meta.discoTipo || '') + (meta.discoResumen ? ' &mdash; ' + meta.discoResumen : '') + '<\/td><td><b>Sistema:<\/b><\/td><td>' + esc(meta.osVer || '') + '<\/td><\/tr>';
 ::HTALINE::  h += '<tr><td><b>T&eacute;cnico:<\/b><\/td><td>' + esc(tecnico || 'No indicado') + '<\/td><td><b>S/N del equipo:<\/b><\/td><td>' + esc(meta.snEquipo || '&mdash;') + '<\/td><\/tr>';
 ::HTALINE::  h += '<\/table>';
 ::HTALINE::
@@ -933,6 +952,16 @@ exit /b
 ::HTALINE::  return s || 'Equipo';
 ::HTALINE::}
 ::HTALINE::
+::HTALINE::function pendriveRoot() {
+::HTALINE::  var d = baseDir();
+::HTALINE::  var nombre = d.substring(d.lastIndexOf('\\') + 1);
+::HTALINE::  if (/^vinader$/i.test(nombre)) {
+::HTALINE::    var padre = d.substring(0, d.lastIndexOf('\\'));
+::HTALINE::    if (padre.length >= 2) return padre;
+::HTALINE::  }
+::HTALINE::  return d;
+::HTALINE::}
+::HTALINE::
 ::HTALINE::function generarWord(silencioso) {
 ::HTALINE::  dbgLog('generarWord silencioso=' + silencioso + ' REP=' + (REP ? 'si' : 'no'));
 ::HTALINE::  if (!REP) { alert('Primero realiza el analisis.'); return; }
@@ -947,7 +976,8 @@ exit /b
 ::HTALINE::  var carpeta = sanitizeName(modelo);
 ::HTALINE::  var sn = String(REP.meta.snEquipo || '').replace(/^\s+|\s+$/g, '');
 ::HTALINE::  if (sn) carpeta += ' (' + sanitizeName(sn) + ')';
-::HTALINE::  var base = baseDir() + '\\Informes';
+::HTALINE::  var root = pendriveRoot();
+::HTALINE::  var base = root + '\\Informes';
 ::HTALINE::  var dir = base + '\\' + carpeta;
 ::HTALINE::  try {
 ::HTALINE::    if (!fso().FolderExists(base)) fso().CreateFolder(base);
