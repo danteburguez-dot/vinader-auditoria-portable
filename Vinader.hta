@@ -382,7 +382,7 @@ function doScanCore() {
   var items = [];   // {s:seccion, n:nombre, d:detalle, e:'OK'|'ATENCION'|'CRITICO', no:nota}
   var meta = {};
 
-  function push(s, n, d, e, no) { items.push({ s:s, n:n, d:d, e:e, no:(no || '') }); }
+  function push(s, n, d, e, no, sal) { items.push({ s:s, n:n, d:d, e:e, no:(no || ''), sal:(sal === undefined ? null : sal) }); }
 
   // --- Equipo / Sistema ---
   each('root\\cimv2', 'SELECT * FROM Win32_ComputerSystem', function(c) {
@@ -419,7 +419,7 @@ function doScanCore() {
     }
     push('Procesador', c.Name || 'CPU',
          (c.NumberOfCores || '?') + ' n&uacute;cleos / ' + (c.NumberOfLogicalProcessors || '?') + ' hilos &middot; ' + ghz(c.MaxClockSpeed) + ' GHz',
-         est, nota);
+         est, nota, (est === 'OK' ? 100 : 70));
   });
 
   // --- Placa base / BIOS (datos completos) ---
@@ -430,14 +430,14 @@ function doScanCore() {
   if (tr(meta.mbSn)) mbDet.push('S/N: ' + esc(meta.mbSn));
   if (tr(meta.socket)) mbDet.push('Socket CPU: ' + esc(meta.socket));
   push('Placa base', ((meta.mbFab || '') + ' ' + (meta.mbProd || '')).replace(/^\s+|\s+$/g, '') || 'Placa base',
-       mbDet.join(' &middot; ') || 'No se pudo leer', 'OK');
+       mbDet.join(' &middot; ') || 'No se pudo leer', 'OK', '', 100);
   var biosDet = [];
   if (tr(meta.biosFab)) biosDet.push('Fabricante: ' + esc(meta.biosFab));
   if (tr(meta.biosVer)) biosDet.push('Versi&oacute;n: ' + esc(meta.biosVer));
   if (tr(meta.biosFecha)) biosDet.push('Fecha: ' + esc(meta.biosFecha));
   if (meta.biosSm) biosDet.push(meta.biosSm);
   biosDet.push('S/N del equipo: ' + (esc(meta.snEquipo) || '&mdash;'));
-  push('Placa base', 'BIOS / Firmware', biosDet.join(' &middot; '), 'OK');
+  push('Placa base', 'BIOS / Firmware', biosDet.join(' &middot; '), 'OK', '', 100);
 
   // --- Memoria RAM ---
   var ramCount = 0, ramGB = 0, speeds = {};
@@ -459,7 +459,7 @@ function doScanCore() {
     if (r.ConfiguredVoltage > 0) volt = ' &middot; Voltaje: ' + r.ConfiguredVoltage + ' mV';
     push('Memoria RAM',
          (r.DeviceLocator || ('M&oacute;dulo ' + ramCount)) + (r.BankLabel ? ' [' + r.BankLabel + ']' : ''),
-         det, 'OK', 'S/N: ' + (tr(r.SerialNumber) || '&mdash;') + volt);
+         det, 'OK', 'S/N: ' + (tr(r.SerialNumber) || '&mdash;') + volt, 100);
   });
   each('root\\cimv2', 'SELECT * FROM Win32_PhysicalMemoryArray', function(a) {
     var det = 'Ocupadas ' + ramCount + ' de ' + (a.MemoryDevices !== null ? a.MemoryDevices : '?') + ' ranuras';
@@ -468,12 +468,12 @@ function doScanCore() {
     var nota = '';
     if (ramCount > 0 && a.MemoryDevices !== null && ramCount < a.MemoryDevices) nota = 'Hay espacio para ampliar';
     else if (a.MemoryDevices !== null && ramCount === a.MemoryDevices) nota = 'Todas las ranuras ocupadas';
-    push('Memoria RAM', 'Ranuras de memoria', det, 'OK', nota);
+    push('Memoria RAM', 'Ranuras de memoria', det, 'OK', nota, 100);
   });
   if (objKeys(speeds).length > 1) {
     push('Memoria RAM', 'Velocidades mixtas',
          'M&oacute;dulos con velocidades distintas (' + objKeys(speeds).join(', ') + ' MHz)',
-         'ATENCION', 'El sistema puede trabajar a la velocidad del m&oacute;dulo m&aacute;s lento');
+         'ATENCION', 'El sistema puede trabajar a la velocidad del m&oacute;dulo m&aacute;s lento', 80);
   }
   meta.ramTotal = fmtGB(ramGB);
 
@@ -491,21 +491,28 @@ function doScanCore() {
     det += ' &middot; Interfaz: ' + (d.InterfaceType || '&mdash;');
     if (tr(d.FirmwareRevision) !== '') det += ' &middot; Firmware: ' + esc(tr(d.FirmwareRevision));
     if (d.BytesPerSector > 0) det += ' &middot; Sector: ' + d.BytesPerSector + ' B';
+    var sal = (est === 'OK') ? 100 : 15;
     if (p) {
       var mt = parseInt(p.MediaType, 10);
       var tipo = (mt === 4) ? 'SSD' : (mt === 3 ? 'HDD (magnetico)' : (mt === 5 ? 'SCM' : 'no reportado'));
       var bt = DISK_BUS[String(p.BusType)] || ('Bus ' + p.BusType);
       det += ' &middot; Tipo: ' + tipo + ' &middot; Bus: ' + bt;
       var hs = parseInt(p.HealthStatus, 10);
-      if (hs === 1) est = 'ATENCION';
-      else if (hs >= 2) est = 'CRITICO';
+      if (hs === 1) { est = 'ATENCION'; sal = 60; }
+      else if (hs >= 2) { est = 'CRITICO'; sal = 15; }
       var ops = toJsArr(p.OperationalStatus).join(', ');
       if (ops && ops !== '0') det += ' &middot; Estado oper.: ' + ops;
+      if (p.Temperature !== null && p.Temperature > 0) {
+        var tDisk = Math.round(p.Temperature / 10 - 273.15);
+        det += ' &middot; Temp: ' + tDisk + ' &deg;C';
+        if (tDisk > 60 && est === 'OK') { est = 'ATENCION'; sal = 70; }
+      }
+      if (hs === 0) sal = Math.max(sal, 100);
     }
     if (d.Partitions > 0) det += ' &middot; Particiones: ' + d.Partitions;
     var nota = 'S/N: ' + (tr(d.SerialNumber) || '&mdash;') + ' &middot; Estado SMART: ' + d.Status;
     if (p) nota += ' &middot; Salud: ' + (parseInt(p.HealthStatus,10) === 0 ? 'correcta' : (parseInt(p.HealthStatus,10) === 1 ? 'advertencia' : 'degradada'));
-    push('Disco', d.Model || 'Disco', det, est, nota);
+    push('Disco', d.Model || 'Disco', det, est, nota, sal);
   });
 
   // --- Unidades logicas (espacio libre) ---
@@ -514,14 +521,25 @@ function doScanCore() {
     var est = (pct < 5) ? 'CRITICO' : (pct < 10 ? 'ATENCION' : 'OK');
     push('Unidad', l.DeviceID,
          'Total ' + fmtGB(l.Size) + ' &middot; Libre ' + fmtGB(l.FreeSpace) + ' (' + pct + '%)',
-         est, (est === 'OK') ? '' : 'Poco espacio libre: puede afectar el rendimiento y las actualizaciones');
+         est, (est === 'OK') ? '' : 'Poco espacio libre: puede afectar el rendimiento y las actualizaciones', Math.min(pct, 100));
   });
 
-  // --- Video ---
+  // --- Video / Pantalla ---
   each('root\\cimv2', 'SELECT * FROM Win32_VideoController', function(g) {
-    push('Video', g.Name || 'Adaptador de video',
-         'VRAM aprox ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?') + ' &middot; Driver ' + (g.DriverVersion || '&mdash;') + ' &middot; Resoluci&oacute;n ' + (g.CurrentHorizontalResolution || '?') + 'x' + (g.CurrentVerticalResolution || '?'),
-         'OK');
+    var det = 'VRAM aprox ' + (g.AdapterRAM > 0 ? fmtGB(g.AdapterRAM) : '?') + ' &middot; Driver ' + (g.DriverVersion || '&mdash;');
+    if (g.CurrentHorizontalResolution > 0) {
+      det += ' &middot; Resoluci&oacute;n: ' + g.CurrentHorizontalResolution + 'x' + g.CurrentVerticalResolution;
+      if (g.CurrentRefreshRate > 0) det += ' @ ' + g.CurrentRefreshRate + ' Hz';
+    }
+    if (g.VideoModeDescription) det += ' &middot; Modo: ' + esc(tr(g.VideoModeDescription));
+    if (g.VideoProcessor) det += ' &middot; Chip: ' + esc(tr(g.VideoProcessor));
+    push('Video / Pantalla', g.Name || 'Adaptador de video', det, 'OK', '', 100);
+  });
+  each('root\\cimv2', 'SELECT * FROM Win32_DesktopMonitor', function(mo) {
+    var det = '';
+    if (mo.ScreenWidth > 0) det = mo.ScreenWidth + 'x' + mo.ScreenHeight + ' px &middot; ';
+    det += 'Tipo: ' + (mo.MonitorType || '&mdash;') + ' &middot; Fab: ' + (mo.MonitorManufacturer || '&mdash;');
+    push('Video / Pantalla', 'Monitor: ' + (mo.Name || '&mdash;'), det, 'OK', '', 100);
   });
 
   // --- Bateria ---
@@ -539,7 +557,23 @@ function doScanCore() {
     if (b.Chemistry != null && b.Chemistry > 0) det += ' &middot; Qu&iacute;mica: ' + (BATT_CHEM[String(b.Chemistry)] || ('C&oacute;digo ' + b.Chemistry));
     if (b.DesignVoltage > 0) det += ' &middot; Voltaje dise&ntilde;o: ' + (b.DesignVoltage / 1000) + ' V';
     if (b.EstimatedRunTime != null && b.EstimatedRunTime > 0 && b.EstimatedRunTime < 71582788) det += ' &middot; Autonom&iacute;a estimada: ' + Math.floor(b.EstimatedRunTime / 60) + ' h ' + (b.EstimatedRunTime % 60) + ' min';
-    push('Bateria', tr(b.Name) || 'Bater&iacute;a', det, est, nota);
+    push('Bateria', tr(b.Name) || 'Bater&iacute;a', det, est, nota,
+         (b.EstimatedChargeRemaining !== null ? Math.min(b.EstimatedChargeRemaining, 100) : null));
+  });
+  // consumo / voltaje en vivo (root\wmi BatteryStatus)
+  var bsTomado = false;
+  each('root\\wmi', 'SELECT * FROM BatteryStatus', function(bs) {
+    if (bsTomado) return;
+    bsTomado = true;
+    var det = [];
+    if (bs.Voltage > 0) det.push('Voltaje actual: ' + (bs.Voltage / 1000) + ' V');
+    if (bs.Charging) { if (bs.ChargeRate > 0) det.push('Cargando a: ' + (bs.ChargeRate / 1000) + ' W'); else det.push('Cargando'); }
+    else if (bs.Discharging && bs.DischargeRate > 0) det.push('Consumo: ' + (bs.DischargeRate / 1000) + ' W');
+    if (bs.Temperature > 0) {
+      var tBat = Math.round(bs.Temperature / 10 - 273.15);
+      det.push('Temp: ' + tBat + ' &deg;C');
+    }
+    if (det.length) push('Enchufe / Alimentacion', 'Lectura en vivo (bateria)', det.join(' &middot; '), 'OK', '', 100);
   });
   var design = 0, full = 0;
   each('root\\wmi', 'SELECT * FROM BatteryStaticData', function(s) {
@@ -552,7 +586,7 @@ function doScanCore() {
       if (s.DeviceChemistry != null) det2.push('Qu&iacute;mica: ' + (BATT_CHEM[String(s.DeviceChemistry)] || ('C&oacute;digo ' + s.DeviceChemistry)));
       if (s.DesignVoltage > 0) det2.push('Voltaje dise&ntilde;o: ' + (s.DesignVoltage / 1000) + ' V');
       if (s.ManufactureDate) det2.push('Fabricada: ' + esc(wmiDate(s.ManufactureDate)));
-      push('Bateria', 'Identificaci&oacute;n de la bater&iacute;a', det2.join(' &middot; '), 'OK');
+      push('Bateria', 'Identificaci&oacute;n de la bater&iacute;a', det2.join(' &middot; '), 'OK', '', 100);
     }
   });
   each('root\\wmi', 'SELECT * FROM BatteryFullChargedCapacity', function(s) { if (!full) full = s.FullChargedCapacity; });
@@ -561,22 +595,55 @@ function doScanCore() {
     var est2 = (wear > 40) ? 'CRITICO' : (wear > 20 ? 'ATENCION' : 'OK');
     push('Bateria', 'Salud de la bater&iacute;a',
          'Capacidad de dise&ntilde;o ' + design + ' mWh &middot; Carga plena actual ' + full + ' mWh',
-         est2, 'Desgaste estimado: ' + wear + '%' + (est2 !== 'OK' ? ' &mdash; conviene evaluar reemplazo' : ''));
+         est2, 'Desgaste estimado: ' + wear + '%' + (est2 !== 'OK' ? ' &mdash; conviene evaluar reemplazo' : ''),
+         Math.max(0, 100 - wear));
   } else if (tieneBateria) {
-    push('Bateria', 'Salud de la bater&iacute;a', 'Este equipo no reporta capacidad de dise&ntilde;o/carga plena', 'OK', 'No se pudo estimar el desgaste');
+    push('Bateria', 'Salud de la bater&iacute;a', 'Este equipo no reporta capacidad de dise&ntilde;o/carga plena', 'OK', 'No se pudo estimar el desgaste', null);
+  }
+
+  // --- Enchufe / fuente de poder ---
+  var psCount = 0;
+  each('root\\cimv2', 'SELECT * FROM Win32_PowerSupply', function(ps) {
+    psCount++;
+    var det = [];
+    if (ps.Name) det.push('Nombre: ' + esc(tr(ps.Name)));
+    if (ps.Manufacturer) det.push('Fab: ' + esc(tr(ps.Manufacturer)));
+    if (ps.TotalOutputPower > 0) det.push('Potencia total: ' + ps.TotalOutputPower + ' W');
+    else {
+      var pw = parseFloat(ps.Wattage);
+      if (!isNaN(pw) && pw > 0) det.push('Potencia: ' + pw + ' W');
+    }
+    if (ps.PartNumber) det.push('N&ordm; parte: ' + esc(tr(ps.PartNumber)));
+    if (ps.SerialNumber) det.push('S/N: ' + esc(tr(ps.SerialNumber)));
+    push('Enchufe / Alimentacion', 'Fuente de poder', det.join(' &middot; ') || 'Detectada', 'OK', '', 100);
+  });
+  if (!tieneBateria && psCount === 0) {
+    push('Enchufe / Alimentacion', 'Fuente de poder',
+         'Equipo de escritorio: alimentaci&oacute;n por fuente interna (sin bater&iacute;a reportada). ' +
+         'La potencia exacta de la fuente depende del fabricante y Windows no siempre la reporta.',
+         'OK', '', 100);
   }
 
   // --- Red ---
   each('root\\cimv2', 'SELECT * FROM Win32_NetworkAdapter WHERE PhysicalAdapter = TRUE', function(n) {
     if (n.MACAddress === null) return;
-    push('Red', n.Name || 'Adaptador', 'MAC: ' + n.MACAddress, 'OK');
+    push('Red', n.Name || 'Adaptador', 'MAC: ' + n.MACAddress, 'OK', '', 100);
   });
 
   // --- Temperaturas (si el equipo lo permite) ---
+  each('root\\cimv2', 'SELECT * FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation', function(ti) {
+    if (ti.Temperature === null || ti.Temperature <= 0) return;
+    var cCpu = Math.round(ti.Temperature / 10 - 273.15);
+    var est = (cCpu > 85) ? 'CRITICO' : (cCpu > 75 ? 'ATENCION' : 'OK');
+    var sal = (cCpu > 85) ? 30 : (cCpu > 75 ? 60 : 100);
+    push('Temperatura', 'CPU / Zona t&eacute;rmica', cCpu + ' &deg;C', est, (est === 'OK') ? '' : 'Temperatura elevada', sal);
+  });
   each('root\\wmi', 'SELECT * FROM MSAcpi_ThermalZoneTemperature', function(tz) {
     var c = Math.round((tz.CurrentTemperature / 10 - 273.15) * 10) / 10;
-    var est = (c > 85) ? 'ATENCION' : 'OK';
-    push('Temperatura', tz.InstanceName || 'Zona t&eacute;rmica', c + ' &deg;C', est, (est === 'OK') ? '' : 'Temperatura elevada');
+    var ci = Math.round(c);
+    var est = (ci > 85) ? 'CRITICO' : (ci > 75 ? 'ATENCION' : 'OK');
+    var sal = (ci > 85) ? 30 : (ci > 75 ? 60 : 100);
+    push('Temperatura', tz.InstanceName || 'Zona t&eacute;rmica', c + ' &deg;C', est, (est === 'OK') ? '' : 'Temperatura elevada', sal);
   });
 
   REP = { items: items, meta: meta, fecha: new Date(), lastFile: '' };
@@ -592,6 +659,17 @@ function worstStatus(items) {
     if (items[i].e === 'ATENCION') w = 'ATENCION';
   }
   return w;
+}
+
+function saludGeneral(items) {
+  var min = null;
+  for (var i = 0; i < items.length; i++) {
+    var v = items[i].sal;
+    if (v !== null && v !== undefined && !isNaN(v)) {
+      if (min === null || v < min) min = v;
+    }
+  }
+  return min;
 }
 
 function estadoHtml(e) {
@@ -622,6 +700,8 @@ function viewResults() {
   t += '<div class="sub">Auditor&iacute;a portable v1.0<\/div>';
 
   t += '<div class="card meta">';
+  var __salG = saludGeneral(items);
+  t += '<b>Salud general del sistema:<\/b> <b class="' + (worst === 'CRITICO' ? 'crit' : (worst === 'ATENCION' ? 'warn' : 'ok')) + '">' + (__salG !== null ? __salG + '%' : '&mdash;') + '<\/b> &nbsp;|&nbsp; ';
   t += '<b>Equipo:<\/b> ' + esc(meta.equipo) + ' &nbsp;|&nbsp; <b>Modelo:<\/b> ' + esc(meta.fab) +
        ' &nbsp;|&nbsp; <b>Usuario:<\/b> ' + esc(meta.usuario) + '<br/>';
   t += '<b>Sistema:<\/b> ' + esc(meta.os) + ' (' + esc(meta.osVer) + ') &nbsp;|&nbsp; <b>RAM total:<\/b> ' + meta.ramTotal +
@@ -665,13 +745,14 @@ function viewResults() {
   t += '<div class="card">';
   for (var x = 0; x < secciones.length; x++) {
     var sec = secciones[x];
-    t += '<h3>' + esc(sec) + '<\/h3><table><tr><th style="width:24%;">Componente<\/th><th>Detalle<\/th><th style="width:13%;">Estado<\/th><th style="width:22%;">Observaciones<\/th><\/tr>';
+    t += '<h3>' + esc(sec) + '<\/h3><table><tr><th style="width:22%;">Componente<\/th><th>Detalle<\/th><th style="width:12%;">Estado<\/th><th style="width:8%;">Salud<\/th><th style="width:20%;">Observaciones<\/th><\/tr>';
     for (var y = 0; y < items.length; y++) {
       if (items[y].s !== sec) continue;
       var imp = (items[y].e !== 'OK');
       t += '<tr' + (imp ? ' class="imp"' : '') + '><td><b>' + (imp ? '&#9733; ' : '') + esc(items[y].n) + '<\/b><\/td>' +
            '<td>' + items[y].d + '<\/td>' +
            '<td class="estado">' + estadoHtml(items[y].e) + '<\/td>' +
+           '<td>' + (items[y].sal !== null ? items[y].sal + '%' : '&mdash;') + '<\/td>' +
            '<td><i>' + items[y].no + '<\/i><\/td><\/tr>';
     }
     t += '<\/table>';
@@ -756,7 +837,9 @@ function wordHtml() {
   h += '<p class="empresa">VINADER COMPUTACI&Oacute;N<\/p>';
   h += '<p class="empresa-sub">Servicio t&eacute;cnico &mdash; Informe de auditor&iacute;a de componentes<\/p>';
   h += '<h1>Informe de estado del equipo<\/h1>';
-  h += '<p><b>Veredicto general: <span class="' + (worst==='CRITICO'?'veredicto-crit':(worst==='ATENCION'?'veredicto-warn':'veredicto-ok')) + '">' + veredicto + '<\/span><\/b><\/p>';
+  h += '<p><b>Veredicto general: <span class="' + (worst==='CRITICO'?'veredicto-crit':(worst==='ATENCION'?'veredicto-warn':'veredicto-ok')) + '">' + veredicto + '<\/span><\/b>';
+  var __salG = saludGeneral(items);
+  h += ' &nbsp;&mdash;&nbsp; <b>Salud general del sistema: ' + (__salG !== null ? __salG + '%' : '&mdash;') + '<\/b><\/p>';
 
   // datos generales
   h += '<table class="meta-tbl">';
@@ -794,7 +877,7 @@ function wordHtml() {
   for (var x = 0; x < secciones.length; x++) {
     var sec = secciones[x];
     h += '<h3>' + esc(sec) + '<\/h3>';
-    h += '<table><tr><th style="width:24%;">Componente<\/th><th style="width:30%;">Detalle<\/th><th style="width:11%;">Estado<\/th><th style="width:35%;">Observaciones<\/th><\/tr>';
+    h += '<table><tr><th style="width:20%;">Componente<\/th><th style="width:28%;">Detalle<\/th><th style="width:10%;">Estado<\/th><th style="width:8%;">Salud<\/th><th style="width:34%;">Observaciones<\/th><\/tr>';
     for (var y = 0; y < items.length; y++) {
       if (items[y].s !== sec) continue;
       var imp = (items[y].e !== 'OK');
@@ -802,6 +885,7 @@ function wordHtml() {
       h += '<tr' + cls + '><td><b>' + (imp ? '&#9733; ' : '') + esc(items[y].n) + '<\/b><\/td>' +
            '<td>' + items[y].d + '<\/td>' +
            '<td>' + estadoWord(items[y].e) + '<\/td>' +
+           '<td>' + (items[y].sal !== null ? items[y].sal + '%' : '&mdash;') + '<\/td>' +
            '<td><i>' + items[y].no + '<\/i><\/td><\/tr>';
     }
     h += '<\/table>';
