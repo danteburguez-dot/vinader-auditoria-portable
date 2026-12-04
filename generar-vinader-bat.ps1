@@ -1,48 +1,12 @@
 ﻿$ErrorActionPreference = 'Stop'
 $base = 'C:\Users\USUARIO\Documents\Proyecto predeterminado\Vinader Computacion - Portable'
 $hta = Get-Content (Join-Path $base 'Vinader.hta') -Raw
-
-# bloque PS de instalacion (sin here-strings anidados)
+$ext = [IO.File]::ReadAllText((Join-Path $base 'setup-extract.ps1')).TrimEnd()
+$task = [IO.File]::ReadAllText((Join-Path $base 'setup-task.ps1')).TrimEnd()
+$b64A = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($ext)).Replace("`r", '').Replace("`n", '')
+$b64B = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($task)).Replace("`r", '').Replace("`n", '')
+Write-Host ("b64A: $($b64A.Length) chars | b64B: $($b64B.Length) chars")
 $nl = "`r`n"
-$vbsLines = @(
-  'Option Explicit',
-  'Dim wsh, fso, d, i',
-  'Set wsh = CreateObject("WScript.Shell")',
-  'Set fso = CreateObject("Scripting.FileSystemObject")',
-  'For i = 1 To 15',
-  '  For Each d In Array("D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z")',
-  '    If fso.FileExists(d & ":\__APP_REL__") Then',
-  '      wsh.Run "mshta.exe """ & d & ":\__APP_REL__""", 1, False',
-  '      WScript.Quit',
-  '    End If',
-  '  Next',
-  '  WScript.Sleep 1500',
-  'Next'
-)
-$vbsJoin = ($vbsLines -join $nl)
-
-$psBlock = (
-  "\$ErrorActionPreference = 'Stop'",
-  'try {',
-  "  \$d = Join-Path \$env:ProgramData 'Vinader'",
-  '  New-Item -ItemType Directory -Force -Path $d | Out-Null',
-  '  $v = Join-Path $d ''AutoLaunch.vbs''',
-  "  \$appRel = 'Vinader\Vinader.hta'",
-  '  $vbsCode = @(' + ($vbsLines | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ', ' + ') -join $nl',
-  '  $vbsCode = $vbsCode.Replace(''__APP_REL__'', $appRel)',
-  '  $vbsCode | Set-Content -Path $v -Encoding Ascii',
-  "  \$sub = '<QueryList><Query Id=`"0`"><Select Path=`"Microsoft-Windows-Kernel-PnP/Configuration`">*[System[(EventID=400) or (EventID=410)]]</Select></Query></QueryList>'",
-  '  $cls = Get-CimClass -ClassName MSFT_TaskEventTrigger -Namespace Root/Microsoft/Windows/TaskScheduler',
-  '  $trig = New-CimInstance -CimClass $cls -ClientOnly -Property @{ Enabled = $true; Subscription = $sub }',
-  '  $action = New-ScheduledTaskAction -Execute ''wscript.exe'' -Argument (''"'' + $v + ''"'')',
-  '  $settings = New-ScheduledTaskSettingsSet -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 5)',
-  "  \$principal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited",
-  "  Register-ScheduledTask -TaskName 'Vinader AutoAuditoria USB' -Trigger \$trig -Action \$action -Settings \$settings -Principal \$principal -Force | Out-Null",
-  "  Write-Host '       [OK] Autoejecucion instalada/actualizada.'",
-  '} catch {',
-  "  Write-Host ('       [X] Error: ' + \$_.Exception.Message)",
-  '}'
-) -join $nl
 
 $header = @(
   '@echo off',
@@ -63,11 +27,16 @@ $header = @(
   'assoc .hta=htafile >nul',
   'ftype htafile="C:\Windows\System32\mshta.exe" "%%1" %%* >nul',
   'echo        Listo.',
-  'echo  [2/4] Extrayendo la aplicacion ...',
-  "  powershell -NoProfile -Command `"\$t=[IO.File]::ReadAllText('%~f0',[Text.Encoding]::Default); \$i=\$t.LastIndexOf('#HTA#'); \$o=\$t.Substring(\$i+5) -replace '(?m)^::HTALINE::',''; [IO.Directory]::CreateDirectory('%~d0\Vinader') | Out-Null; [IO.File]::WriteAllText('%~d0\Vinader\Vinader.hta',\$o,[Text.Encoding]::UTF8)`"",
+  'echo  [2/4] Extrayendo aplicacion ...',
+  'set "VINADER_BAT=%~f0"',
+  'set "VINADER_DRV=%~d0"',
+  'powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ^',
+  $b64A,
   'echo        Listo.',
-  'echo  [3/4] Instalando autoejecucion al conectar el USB ...',
-  "powershell -NoProfile -ExecutionPolicy Bypass -Command `"\$sc = Get-Content -LiteralPath '%~f0' -Raw; \$i = \$sc.LastIndexOf('#PS#'); Invoke-Expression \$sc.Substring(\$i+4)`"",
+  'echo  [3/4] Instalando autoejecucion ...',
+  'powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ^',
+  $b64B,
+  'echo        Listo.',
   'echo  [4/4] Abriendo la auditoria ...',
   'start "" mshta.exe "%~d0\Vinader\Vinader.hta"',
   'echo.',
@@ -76,22 +45,27 @@ $header = @(
   'exit /b'
 ) -join $nl
 
-$psLines = ($psBlock -split "`r?`n") | ForEach-Object { '::PSLINE::' + $_ }
 $htaLines = ($hta -split "`r?`n") | ForEach-Object { '::HTALINE::' + $_ }
 
-$bat = $header + $nl + '#PS#' + $nl + ($psLines -join $nl) + $nl + '#HTA#' + $nl + ($htaLines -join $nl)
+$bat = $header + $nl + '#HTA#' + $nl + ($htaLines -join $nl)
 
 $dest = Join-Path $base 'VINADER.bat'
 [System.IO.File]::WriteAllText($dest, $bat, [System.Text.Encoding]::ASCII)
-Write-Host ("VINADER.bat generado: " + [math]::Round((Get-Item $dest).Length/1KB) + " KB")
+Write-Host ("VINADER.bat generado: " + [math]::Round((Get-Item $dest).Length/1KB,1) + " KB")
 
-# verificacion de extraccion
-$read = [IO.File]::ReadAllText($dest, [Text.Encoding]::Default)
+# ---- verificacion ----
+$read = [IO.File]::ReadAllText($dest, [System.Text.Encoding]::ASCII)
+$occ = [regex]::Matches($read, '-EncodedCommand ([A-Za-z0-9+/=]+)')
+Write-Host ("Comandos codificados: " + $occ.Count)
+if ($occ.Count -ge 1) {
+    $dA = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($occ[0].Groups[1].Value))
+    Write-Host ("A extrae: " + $dA.Contains('Vinader.hta'))
+}
+if ($occ.Count -ge 2) {
+    $dB = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($occ[1].Groups[1].Value))
+    Write-Host ("B instala tarea: " + ($dB.Contains('Register-ScheduledTask') -and $dB.Contains('S-1-5-32-545')))
+}
 $i = $read.LastIndexOf('#HTA#')
-$out = $read.Substring($i + 5) -replace '(?m)^::HTALINE:: ?', ''
-$orig = [IO.File]::ReadAllText((Join-Path $base 'Vinader.hta'), [Text.Encoding]::Default)
-Write-Host ("Extraccion HTA identica: " + ($out.TrimEnd() -eq $orig.TrimEnd()))
-$i2 = $read.LastIndexOf('#PS#')
-$psOut = $read.Substring($i2 + 4) -replace '(?m)^::PSLINE:: ?', ''
-$psOk = $psOut.Contains('Register-ScheduledTask')
-Write-Host ("PS de tarea presente: " + $psOk)
+$out = $read.Substring($i + 5) -replace '(?m)^::HTALINE::', ''
+$orig = [IO.File]::ReadAllText((Join-Path $base 'Vinader.hta'))
+Write-Host ("HTA identico: " + ((($out -replace "`r", '').Trim()) -eq (($orig -replace "`r", '').Trim())))
